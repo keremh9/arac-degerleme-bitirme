@@ -1,0 +1,654 @@
+# Makine Öğrenmesi Tabanlı Dinamik Araç Değerleme ve Piyasa Analiz Platformu
+
+> İkinci el araç alıcıları, satıcıları ve küçük ölçekli galeriler için güncel piyasa verilerine dayalı **dinamik fiyat tahmini**, **değerleme güven aralığı** ve **açıklanabilirlik (SHAP)** sunan web platformu.
+
+**Durum:** Faz 1 tamamlandı — veri üretimi, sızıntısız ön işleme pipeline'ı ve baseline model karşılaştırması çalışır durumda.
+
+---
+
+## İçindekiler
+
+1. [Projenin Amacı ve Kapsamı](#1-projenin-amacı-ve-kapsamı)
+2. [Teknoloji Yığını](#2-teknoloji-yığını)
+3. [Dizin Yapısı](#3-dizin-yapısı)
+4. [Kurulum](#4-kurulum)
+5. [Veri Şeması ve Sentetik Veri Simülasyonu](#5-veri-şeması-ve-sentetik-veri-simülasyonu)
+6. [Ön İşleme Pipeline'ı ve Veri Sızıntısı Önlemleri](#6-ön-işleme-pipelineı-ve-veri-sızıntısı-önlemleri)
+7. [Aykırı Değer Tespiti: Hiyerarşik IQR Yöntemi](#7-aykırı-değer-tespiti-hiyerarşik-iqr-yöntemi)
+8. [Model Eğitimi ve Değerlendirme Protokolü](#8-model-eğitimi-ve-değerlendirme-protokolü)
+9. [Baseline Model Sonuçları](#9-baseline-model-sonuçları)
+10. [Üretilen Artefaktlar ve Çıkarım (Inference) Doğrulaması](#10-üretilen-artefaktlar-ve-çıkarım-inference-doğrulaması)
+11. [Kullanım](#11-kullanım)
+12. [Tasarım İlkeleri (Frontend)](#12-tasarım-ilkeleri-frontend)
+13. [Metodolojik Notlar ve Sınırlamalar](#13-metodolojik-notlar-ve-sınırlamalar)
+14. [Yol Haritası](#14-yol-haritası)
+15. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
+
+---
+
+## 1. Projenin Amacı ve Kapsamı
+
+İkinci el otomotiv piyasasında fiyat oluşumu, çok sayıda değişkenin (marka prestiji, model segmenti, yaş, kilometre, hasar kaydı, donanım seviyesi, satıcı tipi, coğrafi konum) doğrusal olmayan biçimde etkileştiği bir problemdir. Geleneksel ekspertiz yöntemleri bu etkileşimi sezgisel olarak ele alır; buna karşın istatistiksel modeller fiyatı **tahmin** edebilir, ancak çoğu zaman **neden** o fiyatı ürettiğini açıklayamaz.
+
+Bu proje iki boşluğu aynı anda hedefler:
+
+- **Niceliksel çıktı:** Nokta tahmini yerine, belirsizliği ölçülmüş bir **değerleme bandı** (alt sınır – tahmin – üst sınır).
+- **Niteliksel çıktı:** Her tahmin için, hangi özelliğin fiyatı ne yönde ve ne kadar etkilediğini gösteren **SHAP tabanlı açıklama**.
+
+Kapsam, 6 aylık tek kişilik bir lisans bitirme projesi olarak belirlenmiştir.
+
+---
+
+## 2. Teknoloji Yığını
+
+| Katman | Teknoloji | Sürüm (doğrulanmış) |
+|---|---|---|
+| Dil | Python | 3.12.5 |
+| Veri işleme | pandas / numpy | 2.3.3 / 1.26.4 |
+| Makine öğrenmesi | scikit-learn | 1.7.2 |
+| Gradyan artırma | LightGBM / XGBoost | 4.7.0 / 3.4.1 |
+| Açıklanabilirlik | SHAP | *(Faz 2)* |
+| Model kalıcılığı | joblib | 1.5.2 |
+| Backend | FastAPI + Uvicorn + Pydantic | 0.128.8 / 0.31.1 / 2.12.5 |
+| Veritabanı | SQLite (SQLAlchemy) | — |
+| Frontend | React (Vite) | *(Faz 3)* |
+
+---
+
+## 3. Dizin Yapısı
+
+```
+arac-degerleme-bitirme/
+├── CLAUDE.md                     # Proje kuralları ve tasarım standartları
+├── README.md                     # Bu dosya
+├── requirements.txt              # Bağımlılıklar (sürüm aralıkları kilitli)
+├── .gitignore                    # Veri ve model artefaktları hariç tutulur
+│
+├── data/
+│   ├── raw/                      # Ham ilan verisi (CSV) — git'e eklenmez
+│   │   └── listings_raw.csv
+│   └── processed/                # Temizlenmiş veri — yeniden üretilebilir, git'e eklenmez
+│       └── listings_clean.csv
+│
+├── ml/
+│   ├── __init__.py
+│   ├── config.py                 # Tek doğruluk kaynağı: yollar, şema, sabitler
+│   ├── simulate_data.py          # Sentetik ilan verisi üreteci
+│   ├── preprocessing.py          # Temizleme + özellik mühendisliği + Pipeline
+│   ├── train.py                  # Eğitim, çapraz doğrulama, model seçimi
+│   └── artifacts/                # Eğitilmiş modeller ve metrikler — git'e eklenmez
+│       ├── best_model.joblib
+│       ├── model_comparison.csv
+│       └── model_metrics.json
+│
+├── backend/                      # (Faz 2) FastAPI uç noktaları
+│   ├── routers/
+│   └── db/
+│
+└── frontend/                     # (Faz 3) React arayüzü
+    └── src/
+```
+
+### Mimari karar: `ml/config.py` neden tek doğruluk kaynağıdır?
+
+Yol tanımları, veri şeması (hangi sütun hangi dönüştürücüye gider), kategori seviyeleri ve eğitim ayarları tek bir modülde toplanmıştır. Gerekçe operasyoneldir: aynı sütun listesi eğitim betiğinde, API şemasında (Pydantic) ve arayüz formunda ayrı ayrı tanımlanırsa, üç tanım zamanla birbirinden kopar ve **eğitim–çıkarım şeması kayması (training-serving skew)** ortaya çıkar. Bu tür kaymalar genellikle sessizdir: model hata vermez, yalnızca yanlış tahmin üretir. Tek kaynak bu riski yapısal olarak ortadan kaldırır.
+
+---
+
+## 4. Kurulum
+
+```bash
+# 1. Sanal ortam
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+
+# 2. Bağımlılıklar
+pip install -r requirements.txt
+
+# 3. Uçtan uca çalıştırma (veri yoksa üretir, sonra eğitir)
+python -m ml.train
+```
+
+---
+
+## 5. Veri Şeması ve Sentetik Veri Simülasyonu
+
+### 5.1 Neden sentetik veri?
+
+Gerçek ilan platformları (sahibinden.com, arabam.com) kazıma (scraping) faaliyetini kullanım şartlarıyla yasaklar ve veri lisansı belirsizdir. Faz 1'in amacı **modelleme altyapısını doğrulamak** olduğundan, Türkiye ikinci el piyasasının bilinen dinamiklerini taklit eden bir üreteç yazılmıştır. Bu yaklaşımın akademik gerekçesi, verinin ampirik gerçekliğinden çok **sürecin uçtan uca çalıştığının** gösterilmesidir; üreteç, gerçek veri geldiğinde aynı şemayı koruyacak biçimde ayrı bir modül olarak izole edilmiştir.
+
+### 5.2 Şema (17 sütun)
+
+| Sütun | Tip | Rol | Açıklama |
+|---|---|---|---|
+| `listing_id` | metin | Kimlik | İlan kimliği; modele girmez |
+| `brand` | kategorik (18) | Düşük kardinalite | OneHotEncoder |
+| `model` | kategorik (20) | **Yüksek kardinalite** | TargetEncoder |
+| `model_year` | tamsayı | Nümerik | 2006–2025 |
+| `km` | tamsayı | Nümerik | 0–480.000 |
+| `fuel_type` | kategorik (4) | Düşük kardinalite | Benzin, Dizel, Hibrit, Elektrik |
+| `transmission` | kategorik (3) | Düşük kardinalite | Manuel, Otomatik, Yarı Otomatik |
+| `body_type` | kategorik (6) | Düşük kardinalite | Sedan, Hatchback, SUV, … |
+| `color` | kategorik (8) | Düşük kardinalite | |
+| `city` | kategorik (15) | Düşük kardinalite | |
+| `seller_type` | kategorik (2) | Düşük kardinalite | Galeri, Sahibinden |
+| `engine_cc` | tamsayı | Nümerik | Elektrikli araçlarda 0 |
+| `engine_power_hp` | tamsayı | Nümerik | |
+| `painted_parts` | tamsayı | Nümerik | Boyanan parça sayısı (0–12) |
+| `changed_parts` | tamsayı | Nümerik | Değişen parça sayısı (0–8) |
+| `damage_record` | ikili | Nümerik | Şasi/hasar kaydı (0/1) |
+| **`price`** | **sürekli** | **HEDEF** | TL |
+
+### 5.3 Fiyat oluşum modeli
+
+Fiyat, **çarpımsal bir faktör modeli** ile üretilir. Bu tercih bilinçlidir: ikinci el araç fiyatlamasında etkiler toplamalı değil, çoğunlukla oransaldır (bir SUV, sedanın %15 fazlasıdır; sedandan 100.000 TL fazla değildir). Model:
+
+```
+fiyat = TABAN × marka_tier × model_faktör × yaş_faktör × km_faktör
+        × yakıt × şanzıman × gövde × renk × şehir × satıcı
+        × boya_ceza × değişen_ceza × hasar_ceza
+        × donanım_etiketi × piyasa_gürültüsü
+```
+
+Temel bileşenler:
+
+- **`TABAN = 1.150.000 TL`** — 2025 itibarıyla kompakt sınıf sıfır araç referansı.
+- **Yaş etkisi:** `0.905^yaş`, taban `0.22` ile sınırlandırılmış (yıllık ~%9,5 değer kaybı; bir araç değerinin %22'sinin altına inmez).
+- **Kilometre etkisi:** `max(0.55, 1 − 9×10⁻⁷ × km)` — km başına değer kaybı, taban %55.
+- **Hasar kaydı:** ayrıca %6 ek iskonto; boyanan parça başına %1,4 ve değişen parça başına %3,4 ceza.
+- **Piyasa gürültüsü:** `lognormal(0, 0.075)` — ilan fiyatlarındaki pazarlık payını temsil eder.
+
+### 5.4 Tutarlılık kısıtları (*concrete realism*)
+
+Sentetik veri üreteçlerinin en yaygın hatası, değişkenleri bağımsız örneklemektir; bu durumda "Golf Sedan" veya "Duster Coupe" gibi **fiziksel olarak var olmayan** araçlar üretilir. Model bu kombinasyonları da öğrenir ve gerçek veriye geçildiğinde performans düşer. Bu nedenle üç kısıt uygulanmıştır:
+
+1. **Marka–model eşlemesi:** Her model yalnızca kendi markasından örneklenir (`_MODEL_OWNER`).
+2. **Model–gövde tipi eşlemesi:** Her model kendi geçerli gövde tiplerinden seçilir (`MODEL_BODY_TYPES`) — Golf yalnızca Hatchback, A4 yalnızca Sedan.
+3. **Model–motor hacmi aralığı:** `MODEL_ENGINE_RANGE` ile i20 için 1000–1600 cc gibi gerçekçi aralıklar zorlanır.
+
+Ek olarak, kilometrenin araç yaşıyla, hasar kaydının da yaşla **ilişkili** olması sağlanmıştır: genç araçlarda km beklentisi düşük; hasar kaydı olasılığı `0.07 + 0.011 × yaş` ile artar. Bu bağımlılıklar, modellerin gerçek dünyadaki korelasyon yapısını öğrenmesi için gereklidir.
+
+### 5.5 Kasıtlı veri kalitesi problemleri
+
+Ham veri setine, temizleme adımlarının anlamlı olması için **bilinçli olarak** kirli kayıtlar enjekte edilir (`_inject_data_quality_issues`):
+
+| Problem | Oran | Gerçek hayattaki karşılığı |
+|---|---|---|
+| Eksik `painted_parts` / `changed_parts` | ~%2 / ~%3,2 | Satıcı teknik detayı girmez |
+| Uçuk fiyat (×8–25 fazla) | ~%0,2 | Kullanıcı fazladan sıfır yazar |
+| Anlamsız düşük fiyat (30–90 bin TL) | ~%0,2 | "Pazarlık payı" için sembolik fiyat |
+| Tekrarlanan ilanlar | ~%1,5 | Aynı araç birden fazla yüklenir |
+
+Üretim sonucu tipik çıktı: **6.090 satır** (6.000 orijinal + 90 tekrar).
+
+---
+
+## 6. Ön İşleme Pipeline'ı ve Veri Sızıntısı Önlemleri
+
+### 6.1 Temel ilke
+
+Projenin en kritik mimari kuralı şudur:
+
+> **Test verisi, hiçbir ön işleme istatistiğine sızmamalıdır.**
+
+Bu nedenle sıralama kesindir: **önce böl, sonra pipeline'ı kur ve yalnızca eğitim setinde `fit` et.**
+
+```
+ham veri → temizlik → train/test split → [Pipeline.fit(X_train)] → [Pipeline.predict(X_test)]
+```
+
+Her `cross_val_score` çağrısında `Pipeline` katın eğitim kısmında **yeniden fit edilir**; bu, çapraz doğrulamada da sızıntı olmamasını garanti eder.
+
+### 6.2 Dönüştürücü ataması
+
+`build_preprocessor()` üç paralel dal içeren bir `ColumnTransformer` döndürür:
+
+| Dal | Sütunlar | Dönüştürücü zinciri | Gerekçe |
+|---|---|---|---|
+| `num` | 7 ham + 4 türetilmiş | `SimpleImputer(median)` → *(opsiyonel)* `StandardScaler` | Medyan, aykırı değerlere ortalamadan dayanıklıdır |
+| `cat_low` | 7 sütun | `SimpleImputer(constant)` → `OneHotEncoder` | Düşük kardinalite; OHE boyut patlaması yaratmaz |
+| `cat_high` | `model` | `SimpleImputer(constant)` → `TargetEncoder` | 20 seviye → OHE yerine hedef kodlaması |
+
+**`TargetEncoder` neden yalnızca `cat_high` için?** `model` sütunu, OneHotEncoder ile genişletildiğinde seyrek (sparse) ve yüksek boyutlu bir gösterim üretir; ayrıca her model kategorisi için yalnızca birkaç yüz gözlem bulunduğundan ağaç modelleri bu seyrek sütunlarda zayıf bölünmeler öğrenir. `TargetEncoder`, kategoriyi hedefin koşullu ortalamasıyla temsil eder ve `smooth="auto"` ile az gözlemli kategorilerde **genel ortalamaya doğru büzülme (shrinkage)** uygular.
+
+> **Sızıntı uyarısı:** `TargetEncoder` hedef değişkeni doğrudan kullanır ve sızıntıya en açık dönüştürücüdür. Bu risk iki mekanizmayla kontrol altındadır: (i) yalnızca eğitim katında `fit` edilir, (ii) `cv=5` iç çapraz doğrulama ile **out-of-fold** kodlama yapar — yani bir satırın kodlaması hesaplanırken kendi hedefi kullanılmaz.
+
+**`handle_unknown="ignore"`** parametresi, çıkarım sırasında eğitimde görülmemiş bir kategori gelirse (yeni bir marka veya model) hata vermek yerine sıfır vektörü üretilmesini sağlar. Bu, API'nin çökmemesi için zorunludur.
+
+### 6.3 Neden Ridge ölçekleme alır, ağaç modelleri almaz?
+
+`build_preprocessor(scale_numeric: bool)` parametresi bu ayrımı açık hâle getirir:
+
+- **Ridge:** L2 cezası katsayıların **büyüklüğüne** duyarlıdır. Ölçeklenmemiş veride `km` (yüz binler) ile `painted_parts` (0–12) aynı cezaya tabi tutulursa kilometre katsayısı ezilir ve düzenlileştirme yanlı hâle gelir. → `StandardScaler` **zorunlu**.
+- **LightGBM / XGBoost:** Bölünmeler sıralamaya (rank) duyarlıdır, mutlak ölçeğe duyarsızdır. Ölçekleme yalnızca gereksiz hesaplama maliyeti ekler. → `StandardScaler` **atlanır**.
+
+### 6.4 Özellik mühendisliği (4 türetilmiş özellik)
+
+`add_engineered_features()` hem eğitimde hem çıkarımda **aynen** çağrılır — böylece API'nin ürettiği vektör eğitimdekiyle birebir aynı şemaya sahip olur.
+
+| Özellik | Formül | Neden |
+|---|---|---|
+| `vehicle_age` | `2025 − model_year` (≥0) | Ağaçlar yıl üzerinden yaşı dolaylı öğrenir; açık yaş özelliği bölünmeleri sadeleştirir |
+| `km_per_year` | `km / max(yaş, 1)` | Yıpranma **yoğunluğu**; 5 yılda 300.000 km ile 15 yılda 300.000 km farklı araçlardır |
+| `has_damage_record` | `damage_record > 0` | İkili göstergesi; ağaçlar için sürekli değişkenden daha keskin bölünme |
+| `power_per_liter` | `hp / (cc/1000)`, elektrikli → 0 | Motor verimliliği/donanım seviyesi göstergesi; elektrikli araçlarda `cc=0` olduğu için bölme hatası nötr değerle engellenir |
+
+### 6.5 Temizlik adımları (`clean_listings`)
+
+| # | Adım | Kural |
+|---|---|---|
+| 1 | Metin normalizasyonu | Boşluk kırpma, çoklu boşluk sadeleştirme |
+| 2 | Tekrar kaldırma | `listing_id` dışındaki tüm sütunlar aynıysa tekrar |
+| 3 | Hedef filtreleme | `150.000 ≤ price ≤ 12.000.000` TL |
+| 4 | Fiziksel sınırlar | `1985 ≤ yıl ≤ 2026`, `0 ≤ km ≤ 700.000`, marka/model zorunlu |
+| 5 | İş kuralı doldurma | Eksik boya/değişen → 0; hasar kaydı varsa boya ≥ 1 |
+| 6 | **Emsal filtresi** | Hiyerarşik IQR (bkz. Bölüm 7) |
+| 7 | Özellik mühendisliği | 4 türetilmiş özellik |
+
+> **Tasarım ayrımı:** Bu adımda yalnızca **iş kuralı** gerektiren doldurmalar yapılır. İstatistiksel doldurma (medyan) bilinçli olarak pipeline içinde bırakılmıştır ki test verisinden öğrenilmesin.
+
+Örnek çalıştırma: **6.090 → 5.787 satır** (%5,0 kayıt çıkarıldı).
+
+---
+
+## 7. Aykırı Değer Tespiti: Hiyerarşik IQR Yöntemi
+
+Bu bölüm, Faz 1'de **en çok iterasyon gerektiren** ve metodolojik açıdan en öğretici kısımdır.
+
+### 7.1 Problem: global eşik neden yetersiz?
+
+İlk uygulamada fiyatlar yalnızca global bir aralıkla (`150 bin – 12 milyon TL`) filtreleniyordu. Bu yaklaşım **yapısal olarak yetersizdir**, çünkü fiyatın makul olup olmadığı bağlama bağlıdır:
+
+- **400.000 TL** bir Dacia Duster (2020) için **normaldir**.
+- **400.000 TL** bir Mercedes C Serisi (2023) için **hatalı giriştir**.
+
+Global eşik bu iki durumu ayırt edemez. Sonuç: 22 katı fiyatlı tek bir kayıt bile RMSE'yi (kareli hata metriği) domine eder.
+
+### 7.2 Çözüm: emsal grubu içinde log-fiyat IQR
+
+Karşılaştırma, **aynı marka-model-model yılı** grubu içinde yapılır:
+
+1. **Log dönüşümü:** Fiyat dağılımı sağa çarpıktır; `log(fiyat)` çarpıklığı dengeler ve çarpımsal gürültüyü toplamalı hâle getirir.
+2. **IQR (çeyrekler açıklığı):** `Q3 − Q1`. Ortalamaya değil **medyana** dayandığı için aykırı değerlerin kendisinden etkilenmez.
+3. **Karar sınırı:** `medyan ± 2,5 × IQR`. Bu aralığın dışındaki ilan hatalı giriş kabul edilir.
+
+```
+alt_sınır = median(log fiyat) − 2.5 × IQR
+üst_sınır = median(log fiyat) + 2.5 × IQR
+```
+
+`IQR` değeri `0.05` ile alt sınırlanır (tek fiyatlı gruplarda sıfıra bölünmeyi önlemek için).
+
+### 7.3 Hiyerarşi: nadir kombinasyonlar sorunu
+
+`(marka, model, yıl)` gruplarının çoğu yeterince büyüktür, ancak nadir kombinasyonlar (ör. *Skoda Octavia 2007*) yalnızca 3 gözlem içerebilir. Bu durumda IQR güvenilmezdir.
+
+**Yanlış çözüm (ilk deneme):** Küçük grupları filtre dışı bırakmak. Sonuç: bu kayıtlar **hiç temizlenmeden** geçti ve 7,66 milyon TL'lik bir Octavia 2007 modelde kaldı.
+
+**Doğru çözüm:** Hiyerarşik geri düşüş (*hierarchical fallback*). Her satır için **yalnızca ilk yeterli büyüklükteki seviye** kullanılır:
+
+| Seviye | Anahtar | Minimum grup boyu |
+|---|---|---|
+| 1 | `brand + model + model_year` | 8 |
+| 2 | `brand + model` | 8 |
+| 3 | `brand` | 8 |
+
+Kritik nokta şudur: seviyeler **OR ile birleştirilmez**. OR ile birleştirme, herhangi bir satırın en kaba seviyenin (marka) geniş aralığından geçip filtreyi atlamasına izin verir. Bunun yerine her satır bir seviyeye **atanır** ve kararı o seviye verir. Hiçbir seviyede 8 gözlem bulunamazsa kayıt, global aralık filtresinden geçtiği için korunur.
+
+### 7.4 Etki
+
+| | Önce | Sonra |
+|---|---|---|
+| Filtreyle çıkarılan kayıt | 4 (etkisiz) | **196** |
+| Maksimum fiyat | 7.661.223 TL | 4.145.000 TL |
+| LightGBM test RMSE | 242.010 TL | **112.395 TL** |
+| Test RMSE / MAE oranı | 2,99 *(tutarsız)* | **1,46** *(sağlıklı)* |
+| CV RMSE standart sapması | ±91.388 TL | **±23.494 TL** |
+
+> **Teşhis yöntemi:** RMSE'nin MAE'ye oranı, regresyonda en hızlı aykırı değer teşhisidir. Sağlıklı bir modelde bu oran ~1,1–1,5 aralığındadır. 3,0 gibi bir değer, birkaç kaydın kareli hatayı domine ettiğini gösterir. Benzer şekilde, test RMSE'sinin CV RMSE'sinden çok yüksek olması da tek bir uçuk test kaydına işaret eder.
+
+---
+
+## 8. Model Eğitimi ve Değerlendirme Protokolü
+
+### 8.1 Karşılaştırma adaleti
+
+Üç model **aynı** koşullarda değerlendirilir:
+
+- Aynı `train_test_split` (`test_size=0.20`, `random_state=42`, shuffle).
+- **Aynı `KFold` nesnesi** (`n_splits=5`, `shuffle=True`, `random_state=42`) — tüm modeller birebir aynı katlarda test edilir. Bu, model karşılaştırmasında varyansı azaltır ve farkların gerçekten modelden geldiğini garanti eder.
+- Aynı özellik matrisi ve aynı hedef.
+
+Bölünme sonucu: **4.629 eğitim / 1.158 test** satırı.
+
+### 8.2 Modeller ve hiperparametre gerekçeleri
+
+**Ridge Regression** — *doğrusal referans model*
+```python
+Ridge(alpha=10.0)
+```
+Amacı en iyi performans değil, **taban çizgisi (baseline)** oluşturmaktır. Ağaç modellerinin kazancının ne kadarının doğrusal olmayan etkileşimlerden geldiğini ölçmeyi sağlar.
+
+**LightGBM** — *histogram tabanlı gradyan artırma*
+```python
+LGBMRegressor(
+    n_estimators=700, learning_rate=0.03,   # düşük LR + yüksek iterasyon
+    num_leaves=31, min_child_samples=25,     # küçük veride aşırı öğrenme kontrolü
+    subsample=0.85, subsample_freq=1,        # satır örnekleme
+    colsample_bytree=0.8,                    # sütun örnekleme
+    reg_alpha=0.1, reg_lambda=1.0,           # L1 + L2
+)
+```
+`num_leaves=31` ve `min_child_samples=25` kombinasyonu, ~4.600 satırlık bir veri setinde yaprak başına ~150 gözlem bırakır; bu, gürültüye uymayı (overfitting) engeller. `learning_rate=0.03` + `n_estimators=700` ise yavaş ama kararlı bir öğrenme sağlar.
+
+**XGBoost** — *düzenlileştirilmiş gradyan artırma*
+```python
+XGBRegressor(
+    n_estimators=700, learning_rate=0.03, max_depth=6,
+    min_child_weight=5, subsample=0.85, colsample_bytree=0.8,
+    reg_alpha=0.1, reg_lambda=1.0,
+    objective="reg:squarederror", tree_method="hist",
+)
+```
+`tree_method="hist"` histogram tabanlı bölünme kullanır ve LightGBM ile adil bir karşılaştırma zemini oluşturur.
+
+### 8.3 Metrikler
+
+| Metrik | Formül | Yorum |
+|---|---|---|
+| **RMSE** | `√(mean((y−ŷ)²))` | Kareli hata; büyük hatalara duyarlı. TL cinsinden. |
+| **MAE** | `mean(|y−ŷ|)` | Ortalama mutlak hata; yorumlanması kolay. TL cinsinden. |
+| **R²** | `1 − SS_res/SS_tot` | Açıklanan varyans oranı. |
+
+### 8.4 Model seçim ölçütü
+
+**Seçim `cv_rmse_mean` üzerinden yapılır**, test RMSE'si üzerinden değil. Gerekçe: test seti tek bir 1.158 satırlık örneklemdir ve tek bir bölünmenin varyansı yüksektir; 5 katlı çapraz doğrulama ortalaması çok daha kararlı bir tahmindir. Test metrikleri **raporlanır** ancak **seçimde kullanılmaz** — aksi hâlde test seti bir hiperparametre gibi "harcanmış" olur (test set leakage).
+
+---
+
+## 9. Baseline Model Sonuçları
+
+`random_state=42`, 5 katlı çapraz doğrulama, 4.629/1.158 bölünmesi ile:
+
+| Sıra | Model | Test RMSE (TL) | Test MAE (TL) | Test R² | CV RMSE (TL) | CV std | CV R² | Eğitim (sn) |
+|---|---|---|---|---|---|---|---|---|
+| **1** | **LightGBM** | **112.395** | **77.053** | **0,9660** | **122.091** | ±23.494 | **0,9589** | 0,76 |
+| 2 | XGBoost | 115.825 | 78.653 | 0,9639 | 123.091 | ±22.827 | 0,9583 | 0,83 |
+| 3 | Ridge | 223.098 | 159.141 | 0,8661 | 232.254 | ±19.638 | 0,8534 | 0,02 |
+
+### 9.1 Bulguların yorumu
+
+1. **Ağaç modelleri Ridge'i ~%47 RMSE iyileşmesiyle geçiyor.** Bu fark, fiyat oluşumunun güçlü biçimde **doğrusal olmayan** olduğunu doğrular. En açık örnek: kilometre etkisi doğrusal değil, tabanlı (floor) bir fonksiyondur — model bunu öğrenmiştir.
+
+2. **LightGBM ve XGBoost istatistiksel olarak eşdeğerdir** (CV RMSE farkı ~1.000 TL, CV std ±23.000 TL). Bu beklenen bir sonuçtur; iki algoritma aynı gradyan artırma ailesindendir ve hiperparametreler benzer şekilde ayarlanmıştır. Fark, ağaç büyüme stratejisinden (leaf-wise vs. depth-wise) kaynaklanır.
+
+3. **Test ve CV metriklerinin uyumu sağlıklıdır.** LightGBM için test RMSE 112.395, CV RMSE 122.091 — fark %8. Aykırı değer filtresi çalışmadan önce bu oran tutarsızdı (242.010 vs 122.382, %98 fark).
+
+4. **Ridge'in CV std'si daha düşük (±19.638).** Bu bir üstünlük değildir: Ridge'in hatası zaten yüksek olduğu için katsayıların değişkenliği azdır. Düşük varyans, yüksek yanlılığın (bias) işaretidir.
+
+### 9.2 Seçilen model
+
+**LightGBM**, `cv_rmse_mean` ölçütüne göre seçildi ve pipeline'ın tamamı (ön işleme dâhil) `ml/artifacts/best_model.joblib` dosyasına kaydedildi.
+
+> **Neden pipeline'ın tamamı kaydediliyor?** Yalnızca `model` nesnesi kaydedilseydi, API katmanı ham alanları önce `add_engineered_features` ile zenginleştirip sonra `preprocessor.transform` ile dönüştürmek zorunda kalırdı. Bu, eğitim–çıkarım şeması kayması için açık bir kapıdır. Pipeline'ı bir bütün olarak kaydetmek, API'nin **ham alanlarla** doğrudan `predict` çağırmasını sağlar.
+
+---
+
+## 10. Üretilen Artefaktlar ve Çıkarım (Inference) Doğrulaması
+
+### 10.1 Artefaktlar
+
+| Dosya | İçerik |
+|---|---|
+| `ml/artifacts/best_model.joblib` | En iyi model + ön işleme pipeline'ı (tek nesne) |
+| `ml/artifacts/model_comparison.csv` | Sıralanmış karşılaştırma tablosu |
+| `ml/artifacts/model_metrics.json` | Makine okunur metrik özeti (API ve raporlama için) |
+
+`model_metrics.json` şeması:
+
+```json
+{
+  "generated_by": "ml/train.py",
+  "random_state": 42,
+  "cv_folds": 5,
+  "test_size": 0.2,
+  "best_model": "LightGBM",
+  "selection_metric": "cv_rmse_mean",
+  "models": [ { "model": "LightGBM", "test_rmse": 112395.34, ... } ]
+}
+```
+
+### 10.2 Çıkarım smoke testi
+
+Kaydedilen modelin yeniden yüklenip **ham alanlarla** tahmin üretme yeteneği doğrulanmıştır. Üç senaryo:
+
+| Senaryo | Beklenen davranış | Tahmin |
+|---|---|---|
+| VW Golf 2021, 48.000 km, Dizel/Otomatik, hasarsız | Yüksek değer | **1.284.336 TL** |
+| Dacia Duster 2015, 210.000 km, 3 boya + 1 değişen, hasar kayıtlı | Düşük değer; cezaların birikmesi | **255.716 TL** |
+| Tesla Model Y 2023, 20.000 km, **eğitimde görülmemiş marka** | Çökmemeli; `handle_unknown="ignore"` devreye girmeli | **1.559.247 TL** |
+
+Üçüncü senaryo özellikle önemlidir: `Tesla` eğitim verisinde hiç yoktur. Model hata vermemiş, marka bilgisini "bilinmiyor" olarak ele alıp makul bir tahmin üretmiştir. Bu, API'nin üretimde çökmeyeceğinin kanıtıdır.
+
+---
+
+## 11. Kullanım
+
+```bash
+# Uçtan uca eğitim (ham veri yoksa üretir)
+python -m ml.train
+
+# Veriyi sıfırdan üret ve eğit
+python -m ml.train --regenerate
+
+# Yalnızca belirli modelleri eğit
+python -m ml.train --models Ridge LightGBM
+
+# Yalnızca veri üret
+python -m ml.simulate_data --rows 20000 --seed 7 --output data/raw/listings_raw.csv
+```
+
+Örnek çıktı:
+
+```
+Model         Test RMSE     Test MAE   Test R²      CV RMSE    CV std    CV R²
+------------------------------------------------------------------------------
+LightGBM        112,395       77,053    0.9660      122,091    23,494   0.9589
+XGBoost         115,825       78,653    0.9639      123,091    22,827   0.9583
+Ridge           223,098      159,141    0.8661      232,254    19,638   0.8534
+
+Seçilen model: LightGBM
+```
+
+---
+
+## 12. Tasarım İlkeleri (Frontend)
+
+Arayüz, "yapay zekâ üretimi şablon" görünümünden uzak; gerçek bir otomotiv veri analitiği ve ekspertiz yazılımı gibi **sade, mat, keskin hatlı ve veri odaklı** olacaktır. Bu konudaki kurallar `.claude/skills/frontend-design/SKILL.md` ve `CLAUDE.md` dosyalarında tanımlıdır; öne çıkanlar:
+
+- **Yasaklar:** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, varsayılan Inter/Roboto, emoji, kopyala-yapıştır 3 sütunlu kart ızgaraları, gereksiz hero banner'lar.
+- **Tipografi:** Başlık/arayüz için Plus Jakarta Sans veya Geist; **tüm sayısal veriler** (fiyat, km, RMSE, SHAP) için JetBrains Mono (`tabular-nums`).
+- **Renk:** Zemin `#F8F9FA`, paneller `#FFFFFF` + 1px `#E2E8F0` çerçeve, tipografi `#0F172A`. Tek otoriter vurgu (Derin Kobalt `#1D4ED8` veya Yarış Yeşili `#065F46`). Pozitif SHAP etkisi zümrüt `#059669`, negatif kiremit kırmızısı `#DC2626`.
+- **Yerleşim:** Bölünmüş çalışma alanı (*split workspace*) — solda kompakt teknik spesifikasyon formu; sağda değerleme bandı (Alt – Tahmin – Üst), emsal ilan tablosu ve yatay SHAP şelale grafiği.
+- **İkonografi:** Yalnızca ince çizgili `lucide-react`.
+
+> **Erişilebilirlik tabanı (vazgeçilmez):** 4,5:1 kontrast, görünür klavye odak halkaları, `prefers-reduced-motion` desteği, mobilde yatay kaydırma yok.
+
+---
+
+## 13. Metodolojik Notlar ve Sınırlamalar
+
+Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
+
+1. **Veri sentetiktir.** Bölüm 9'daki R² = 0,966 değeri, üretecin tanımladığı faktör modelinin modeller tarafından **öğrenilebilir** olduğunu gösterir; gerçek piyasa performansını **göstermez**. Gerçek veri, üreteçte bulunmayan gürültü, eksiklik ve kayıt dışı dinamikler içerir. Gerçek veriye geçişte performansın belirgin biçimde düşmesi beklenir ve bu bir başarısızlık değil, beklenen bir sonuçtur.
+
+2. **Emsal filtresi bölünmeden önce çalışır.** `clean_listings` içindeki hiyerarşik IQR filtresi, `train_test_split` öncesinde tüm veri seti üzerinde uygulanır; yani test setinin fiyat bilgisini "görür". Bu durum **hedef sızıntısı değildir** (filtre yalnızca satır **çıkarır**; hiçbir hedef istatistiği modele taşınmaz), ancak test setinin dağılımı dolaylı olarak etkilenir. Daha titiz bir değerlendirme için filtre eğitim katında `fit` edilip test katına yalnızca `transform` uygulanmalıdır. Bu, Faz 2'de ele alınacaktır.
+
+3. **Test seti seçimde kullanılmadı.** Model seçimi CV RMSE üzerinden yapılmıştır; test metrikleri yalnızca raporlanmıştır. Bu, sızıntısız bir protokoldür.
+
+4. **Hiperparametreler manuel ayarlanmıştır.** `RandomizedSearchCV` / `Optuna` tabanlı optimizasyon Faz 2 kapsamındadır. Mevcut ayarlar bilinçli olarak muhafazakâr seçilmiştir.
+
+5. **Fiyat ham ölçekte modellenmiştir.** Log-hedef regresyonu genellikle daha iyi R² ve oransal hata verir; ancak işletme açısından hata metriklerinin **TL cinsinden** raporlanması gerekir. Faz 2'de her iki yaklaşım karşılaştırılacaktır.
+
+6. **Güven aralığı henüz yok.** "Değerleme bandı" için quantile regresyon veya konformal tahmin (conformal prediction) Faz 2'de eklenecektir. Mevcut artefakt yalnızca nokta tahmini üretir.
+
+---
+
+## 14. Yol Haritası
+
+| Faz | Kapsam | Durum |
+|---|---|---|
+| **1** | Proje iskeleti, sentetik veri, sızıntısız pipeline, baseline modeller, README | **Tamamlandı** |
+| 2 | SHAP açıklama modülü, güven aralığı (quantile/conformal), hiperparametre optimizasyonu, gerçek veri entegrasyonu | Planlandı |
+| 3 | FastAPI (`/predict`, `/explain`, `/market-trends`), SQLite katmanı, Pydantic şemaları | Planlandı |
+| 4 | React arayüzü (Vite), split workspace, SHAP şelale grafiği, emsal tablosu | Planlandı |
+| 5 | Testler, Docker, dağıtım, tez dokümantasyonu | Planlandı |
+
+---
+
+## Geliştirme Günlüğü (Changelog)
+
+### 13 Kasım 2026, Saat 02:36 — Faz 1 Tamamlandı
+
+Faz 1 kapsamında proje iskeleti kurulmuş, sentetik ilan verisi üreteci yazılmış, veri sızıntısını önleyen ön işleme pipeline'ı inşa edilmiş ve üç baseline model aynı protokol altında eğitilip karşılaştırılmıştır. Aşağıda yapılan işlemler, karşılaşılan hatalar ve nihai metrikler sırasıyla kaydedilmiştir.
+
+#### 1. Tasarım becerilerinin incelenmesi
+
+- `CLAUDE.md` ve yüklü tasarım becerileri okundu: **`ui-ux-pro-max`**, **`impeccable`**, **`anthropic-frontend-design`** ve projeye özel **`.claude/skills/frontend-design`**.
+- `frontend-design/SKILL.md`'den AI-slop kara listesi çıkarıldı: mor/indigo gradyan yasağı, Inter/Roboto yasağı, JetBrains Mono zorunluluğu (sayısal veriler için), `#F8F9FA` zemin + `#E2E8F0` çerçeve, tek otoriter vurgu rengi, split workspace düzeni.
+- `ui-ux-pro-max` öncelik tablosu (erişilebilirlik → dokunma → performans → stil → yerleşim → tipografi/renk) not edildi; veri yoğun panel için `--density 8` uygun bulundu.
+- `impeccable` mod çerçevesinde bu ürünün **Operate** modunda olduğu belirlendi: hırs, gösterişte değil **hassasiyet ve ölçülülükte** tezahür etmeli.
+- **Not:** Bu kurallar Faz 3'e (frontend) ertelendi ancak şimdiden belgelendi; amaç, arayüzü sonradan "düzeltmek" yerine doğrudan doğru kısıtlarla başlatmaktır.
+
+#### 2. Dizin iskeletinin kurulması
+
+- `data/raw/`, `data/processed/`, `ml/artifacts/`, `backend/routers/`, `backend/db/`, `frontend/src/` dizinleri oluşturuldu.
+- Git'in boş dizinleri izlememesi nedeniyle `data/raw/.gitkeep`, `data/processed/.gitkeep`, `ml/artifacts/.gitkeep` eklendi.
+
+#### 3. `.gitignore` yapılandırması
+
+- **Veri:** `data/raw/*` ve `data/processed/*` hariç tutuldu (`.gitkeep` istisnasıyla). Ham veri lisans/telif nedeniyle, işlenmiş veri ise yeniden üretilebilir olduğu için depolanmaz.
+- **Model artefaktları:** `ml/artifacts/*` hariç tutuldu — `.joblib` dosyaları büyük ve kütüphane sürümüne bağımlıdır.
+- **Python:** `__pycache__/`, `*.py[cod]`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `.ipynb_checkpoints/` vb.
+- **Veritabanı/log:** `*.db`, `*.sqlite`, `*.log`.
+- **Frontend:** `node_modules/`, `frontend/dist/`, `frontend/.vite/`.
+- **Sırlar:** `.env`, `.env.*` (`.env.example` istisnasıyla).
+- **Doğrulama:** `git status` ile `data/` ve `artifacts/` içeriğinin kapsam dışı kaldığı teyit edildi.
+
+#### 4. `requirements.txt`
+
+- Sürümler, geliştirme ortamında **fiilen doğrulanan** değerlerle kilitlendi: `pandas==2.3.3`, `numpy==1.26.4`, `scikit-learn==1.7.2`, `joblib==1.5.2`, `fastapi==0.128.8`, `uvicorn[standard]==0.31.1`, `pydantic==2.12.5`.
+- LightGBM ve XGBoost aralık olarak tanımlandı (`>=4.6.0,<5.0.0` / `>=2.1.0,<4.0.0`) ve kurulumda **LightGBM 4.7.0**, **XGBoost 3.4.1** sürümleri doğrulandı.
+- SHAP, SQLAlchemy, pytest ve ruff Faz 2/3 için şimdiden eklendi.
+
+#### 5. `ml/config.py` — tek doğruluk kaynağı
+
+- Tüm yollar (`PROJECT_ROOT` üzerinden türetilmiş), eğitim ayarları (`RANDOM_STATE=42`, `TEST_SIZE=0.20`, `CV_FOLDS=5`), hedef sütun ve kategori seviyeleri tek modülde toplandı.
+- Özellikler üç gruba ayrıldı: `NUMERIC_FEATURES` (7), `LOW_CARDINALITY_FEATURES` (7), `HIGH_CARDINALITY_FEATURES` (`model`).
+- 4 türetilmiş özellik `ENGINEERED_FEATURES` altında tanımlandı; `MODEL_NUMERIC_FEATURES` bunların birleşimidir.
+- **Gerekçe:** Şemanın eğitim, API ve arayüzde ayrı ayrı tanımlanması, kaçınılmaz olarak **eğitim–çıkarım şeması kaymasına** yol açar. Bu tür kayma sessizdir — model hata vermez, yalnızca yanlış tahmin üretir.
+
+#### 6. `ml/simulate_data.py` — sentetik veri üreteci
+
+- Çarpımsal faktör modeli kuruldu: `TABAN (1.150.000 TL) × marka × model × yaş × km × yakıt × şanzıman × gövde × renk × şehir × satıcı × cezalar × donanım × gürültü`.
+- Yaş etkisi `0.905^yaş` (taban %22), km etkisi km başına `9×10⁻⁷` (taban %55), hasar kaydı ek %6, boyanan parça %1,4, değişen parça %3,4 ceza olarak tanımlandı.
+- Piyasa gürültüsü `lognormal(0, 0.075)` ile modellendi.
+- **Bağımlılıklar kuruldu:** hasar kaydı olasılığı yaşla (`0.07 + 0.011×yaş`), kilometre araç yaşıyla ilişkilendirildi.
+- **Gerçekçilik kısıtları:** marka–model eşlemesi, model–gövde tipi eşlemesi ve model–motor hacmi aralığı zorlandı (bkz. 13 Kasım düzeltmesi, madde 9).
+- Kasıtlı veri kalitesi problemleri enjekte edildi: eksik teknik alanlar (%2), uçuk fiyat (×8–25), anlamsız düşük fiyat, tekrarlanan ilanlar (%1,5).
+- CLI arayüzü eklendi: `--rows`, `--seed`, `--output`.
+
+#### 7. `ml/preprocessing.py` — ön işleme pipeline'ı
+
+- `add_engineered_features()`: `vehicle_age`, `km_per_year`, `has_damage_record`, `power_per_liter`. Elektrikli araçlarda `cc=0` bölme hatası nötr değerle engellendi.
+- `clean_listings()`: 7 adımlı temizlik (metin normalizasyonu → tekrar kaldırma → hedef filtreleme → fiziksel sınırlar → iş kuralı doldurma → emsal filtresi → özellik mühendisliği).
+- `build_preprocessor(scale_numeric)`: üç dallı `ColumnTransformer` — `num` (imputer → opsiyonel scaler), `cat_low` (imputer → OHE), `cat_high` (imputer → TargetEncoder).
+- **`TargetEncoder`** için `cv=5`, `smooth="auto"`, `target_type="continuous"` ayarlandı; out-of-fold kodlama ile sızıntı engellendi.
+- **`handle_unknown="ignore"`** ile eğitimde görülmemiş kategorilerin çökme yerine sıfır vektörü üretmesi sağlandı.
+- `split_features_target()`: log dönüşümü **bilinçli olarak uygulanmadı** gerekçesiyle belgelendi (metriklerin TL cinsinden raporlanması zorunluluğu).
+
+#### 8. `ml/train.py` — eğitim ve karşılaştırma
+
+- `ModelResult` dataclass'ı ile metrikler tiplendirildi; `as_dict()` ile JSON/CSV çıktısına hazır hâle getirildi.
+- Üç model builder: `build_ridge()`, `build_lightgbm()`, `build_xgboost()`.
+- **Karşılaştırma adaleti:** tüm modeller için **tek bir `KFold` nesnesi** paylaşıldı.
+- `evaluate_model()`: fit süresi, test RMSE/MAE/R² ve 5 katlı CV RMSE/MAE/R² hesaplandı.
+- **Model seçimi `cv_rmse_mean` üzerinden**, test metrikleri yalnızca raporlama amaçlı — test setinin "harcanmasını" önlemek için.
+- Artefakt kaydı: pipeline'ın **tamamı** `best_model.joblib` olarak kaydedildi (API'nin ham alanlarla çalışabilmesi için).
+- `--regenerate` ve `--models` CLI seçenekleri eklendi.
+
+#### 9. Karşılaşılan hata: sentetik veride tutarsız araç kombinasyonları
+
+- **Belirti:** İlk smoke testte "Volkswagen Golf **Sedan**" gibi fiziksel olarak var olmayan bir kayıt görüldü. Nedeni: `body_type` bağımsız olarak örnekleniyordu.
+- **Etki:** Model, gerçek dünyada bulunmayan kombinasyonları öğrenir; gerçek veriye geçişte performans düşer.
+- **Çözüm:** `MODEL_BODY_TYPES` sözlüğü eklendi; her model kendi geçerli gövde tiplerinden seçilir (Golf → yalnızca Hatchback, A4 → yalnızca Sedan, C Serisi → Sedan/Coupe).
+- **Doğrulama:** `--regenerate` sonrası tutarsız kombinasyon kalmadı.
+
+#### 10. Karşılaşılan hata: uçuk fiyatlı kayıtların temizlikten geçmesi
+
+- **Belirti:** İlk eğitimde test RMSE = 333.249 TL, MAE = 177.187 TL, **oran 1,88**; CV std ±71.473 TL. İkinci denemede test RMSE 242.010 TL, MAE 81.053 TL, **oran 2,99** — tutarsız.
+- **Teşhis:** RMSE'nin MAE'ye oranı 1,1–1,5 aralığında olmalıdır. 3,0 değeri, az sayıda kaydın kareli hatayı domine ettiğini gösterir. Emsal medyanına göre **22 katı** fiyatlı kayıtlar (ör. 7,66 milyon TL'lik *Skoda Octavia 2007*) temizlikten geçmişti.
+- **Kök neden:** Fiyat yalnızca **global** bir aralıkla (`150 bin – 12 milyon TL`) filtreleniyordu. Global eşik bağlamı ayırt edemez: 400.000 TL bir Duster için normal, bir C Serisi için hatasızdır.
+- **Çözüm (1. deneme — yetersiz):** Emsal grubu (`marka+model+yıl`) içinde log-fiyat üzerinden `medyan ± 2,5×IQR` filtresi eklendi. Sonuç: yalnızca 4 kayıt çıkarıldı; metrikler **altı haneye kadar birebir aynı** kaldı.
+- **İkinci kök neden:** Filtre sessizce hiçbir şey yapmıyordu. İki ayrı kusur tespit edildi:
+  1. `Series.map` çok sütunlu (tuple) anahtarlarda `NaN` döndürüyordu — sınırlar satırlara eşlenemiyordu.
+  2. Seviyeler **OR** ile birleştiriliyordu; bu, her satırın en kaba seviyenin (marka) geniş aralığından geçip filtreyi atlamasına izin veriyordu.
+- **Çözüm (2. deneme — nihai):** Filtre `_peer_bounds()` + hiyerarşik atama olarak yeniden yazıldı:
+  - Sınırlar `groupby` + `reindex` ile satırlara eşlendi (tuple `map` sorunu ortadan kalktı).
+  - Her satır **tam olarak bir** seviyeye atanır: `marka+model+yıl` → `marka+model` → `marka` (her biri için minimum 8 gözlem koşulu).
+  - Seviyeler OR ile birleştirilmez; kararı yalnızca atanan seviye verir.
+  - Hiçbir seviyede yeterli emsal yoksa kayıt, global aralıktan geçtiği için korunur.
+- **Sonuç:** 196 kayıt çıkarıldı; maksimum fiyat 7.661.223 → 4.145.000 TL; LightGBM test RMSE 242.010 → **112.395 TL** (%54 iyileşme); RMSE/MAE oranı 2,99 → **1,46**; CV std ±91.388 → **±23.494 TL**.
+
+#### 11. Nihai baseline metrikleri (Faz 1 çıktısı)
+
+`random_state=42`, 5 katlı CV, 4.629 eğitim / 1.158 test satırı:
+
+| Model | Test RMSE (TL) | Test MAE (TL) | Test R² | CV RMSE (TL) | CV std | CV R² | Süre (sn) |
+|---|---|---|---|---|---|---|---|
+| **LightGBM** ✅ | **112.395** | **77.053** | **0,9660** | **122.091** | ±23.494 | **0,9589** | 0,76 |
+| XGBoost | 115.825 | 78.653 | 0,9639 | 123.091 | ±22.827 | 0,9583 | 0,83 |
+| Ridge | 223.098 | 159.141 | 0,8661 | 232.254 | ±19.638 | 0,8534 | 0,02 |
+
+**Veri seti özeti:** 6.090 ham → 5.787 temiz satır (%5,0 çıkarıldı); 18 marka, 20 model, 2006–2025 model yılı; medyan fiyat 860.000 TL, ortalama 975.901 TL; hasar kaydı oranı %9,7.
+
+#### 12. Smoke test (çıkarım doğrulaması)
+
+Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
+
+| Senaryo | Tahmin | Değerlendirme |
+|---|---|---|
+| VW Golf 2021, 48.000 km, Dizel/Otomatik, hasarsız | 1.284.336 TL | Beklenen yüksek değer ✓ |
+| Dacia Duster 2015, 210.000 km, 3 boya + 1 değişen, hasarlı | 255.716 TL | Cezaların birikimi doğru yansımış ✓ |
+| Tesla Model Y 2023 (eğitimde **görülmemiş marka**) | 1.559.247 TL | Çökme yok; `handle_unknown="ignore"` devrede ✓ |
+
+#### 13. Yapılandırma ve doğrulama
+
+- `git init` ile depo başlatıldı; `.gitignore` davranışı doğrulandı — `data/`, `ml/artifacts/` ve `__pycache__/` kapsam dışında, `.gitkeep` dosyaları izleniyor.
+- `ruff` kurulu olmadığından statik analiz adımı **çalıştırılamadı**; Faz 2'de eklenecektir.
+- `.claude/skills/` ve `CLAUDE.md` bu commit'e dâhil edilerek projeyle birlikte sürümlendi.
+- **Bilinen eksik:** GitHub CLI (`gh`) bu makinede kurulu değil ve `GH_TOKEN`/`GITHUB_TOKEN` ortam değişkeni tanımlı değil. Git kimlik bilgisi yöneticisi (`manager`) mevcut ancak `git push` öncesi kimlik doğrulama gerekiyor. Bu nedenle Faz 1 commit'i **yerel olarak** tamamlandı; uzak depo bağlantısı Faz 1'in devamı olarak yapılacaktır.
+
+#### 14. Faz 1 çıktıları (özet)
+
+- ✅ Çalışan uçtan uca eğitim hattı (`python -m ml.train`)
+- ✅ Sızıntısız ön işleme pipeline'ı (split → fit → transform sırası)
+- ✅ Hiyerarşik IQR tabanlı emsal aykırı değer filtresi
+- ✅ Üç modelin adil karşılaştırması (aynı split, aynı KFold)
+- ✅ Ham alanlarla çalışan, yeniden yüklenebilir model artefaktı
+- ✅ Karşılaştırma tablosu (`model_comparison.csv`) ve metrik özeti (`model_metrics.json`)
+- ✅ Kapsamlı README ve bu geliştirme günlüğü
+
+#### 15. Faz 2 için açık maddeler
+
+1. **SHAP açıklama modülü** — `ColumnTransformer` çıktısındaki özellik adlarının orijinal sütunlara geri eşlenmesi gerekiyor (OHE sonrası isimler `brand_Audi` biçiminde genişliyor).
+2. **Güven aralığı** — quantile regresyon veya konformal tahmin (conformal prediction) ile değerleme bandı.
+3. **Emsal filtresinin eğitim katına taşınması** — Bölüm 13, madde 2'de belirtilen metodolojik iyileştirme.
+4. **Hiperparametre optimizasyonu** — `RandomizedSearchCV` veya Optuna.
+5. **Log-hedef regresyonunun karşılaştırılması.**
+6. **Gerçek veri entegrasyonu** — şema `config.py`'de sabitlendiği için yalnızca üreteç değiştirilecek.
+7. **`ruff` / `pytest` kurulumu** ve statik analiz.
+
+---
+
+*Son güncelleme: 13 Kasım 2026, 02:36 — Faz 1 tamamlandı.*

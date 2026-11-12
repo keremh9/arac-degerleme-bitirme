@@ -1,0 +1,32 @@
+# ---------------------------------------------------------------------------
+# Makine Öğrenmesi Tabanlı Dinamik Araç Değerleme Platformu
+# Python 3.11+ (geliştirme ortamı: 3.12)
+# Kurulum:  pip install -r requirements.txt
+# ---------------------------------------------------------------------------
+
+# --- Veri bilimi çekirdeği ---
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn==1.7.2
+
+# --- Gradyan artırma modelleri ---
+# LightGBM >= 4.6, scikit-learn 1.7 API'si ile uyumlu
+lightgbm>=4.6.0,<5.0.0
+xgboost>=2.1.0,<4.0.0
+
+# --- Açıklanabilirlik (SHAP) ---
+shap>=0.46.0,<1.0.0
+
+# --- Model kalıcılığı ---
+joblib==1.5.2
+
+# --- Backend ---
+fastapi==0.128.8
+uvicorn[standard]==0.31.1
+pydantic==2.12.5
+pydantic-settings==2.16.2
+SQLAlchemy>=2.0.36,<3.0.0
+
+# --- Geliştirme / kalite ---
+pytest>=8.3.0,<9.0.0
+ruff>=0.8.0,<1.0.0
