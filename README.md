@@ -508,6 +508,36 @@ Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
 
 ## Geliştirme Günlüğü (Changelog)
 
+### 13 Kasım 2026, Saat 14:41 — Faz 2.1: TÜBİTAK 2209-A Gerçek Veri Seti Entegrasyonu ve EDA Tamamlandı
+
+Faz 1'de sentetik olarak üretilen ilan verisinin yerine, TÜBİTAK 2209-A programı kapsamında derlenen gerçek ikinci el araç veri seti (`tambiyusuf/car-market-analysis-tubitak`) entegre edilmiş ve modellemeye uygunluğu niceliksel olarak değerlendirilmiştir. Bu adımda **yalnızca keşifsel veri analizi (EDA) ve şema uyum incelemesi** gerçekleştirilmiş; veri adaptörü, ön işleme kalibrasyonu ve model eğitimi Adım 2.2'ye bırakılmıştır.
+
+**Üretilen dosyalar**
+
+| Dosya | İçerik |
+|---|---|
+| `ml/eda_tubitak.py` | Tekrarlanabilir EDA betiği (`python -m ml.eda_tubitak`); raporu otomatik üretir |
+| `reports/faz2_tubitak_eda_raporu.md` | 12 bölümlük EDA raporu; sütun profili, şema eşleştirmesi ve eylem planı |
+
+**Temel bulgular**
+
+- **Ölçek:** 202.282 ilan × 25 sütun (Faz 1 sentetik verisine kıyasla ≈33 kat). Ham dosyalar `data/raw/*` kuralı gereği depoya dâhil edilmemiştir.
+- **Hedef değişken:** Ham fiyat aşırı sağa çarpık (çarpıklık = 134,65); `log1p` dönüşümü sonrası çarpıklık **0,20**'ye inmektedir. Bu, Adım 2.2'de log-hedef regresyonunu istatistiksel olarak gerekçelendirir.
+- **Kritik eksiklik:** Faz 1 şemasının açıklanabilirlik omurgası olan `painted_parts` ve `changed_parts` alanları veri setinde **bulunmamaktadır**. Tek hasar göstergesi üç kategorili `AgirHasarKaydi` sütunudur (Yok %48,68 / Belirtilmemiş %47,95 / Var %3,37). SHAP çözünürlüğünün bu alanda düşeceği kayda geçirilmiştir.
+- **Kardinalite artışı:** `config.py` sabit listeleri gerçek veriyle uyuşmamaktadır — marka 18 → 44, şehir 15 → 82, renk 8 → 19, üst model 20 → 544. Ayrıca `Benzin&LPG`, `Bayiden`/`Galeriden` ve `Pickup` gibi yeni kategoriler mevcuttur.
+- **Veri kalitesi:** 329 tam tekrar (%0,16); `Km` alanında 1e8 mertebesinde fiziksel olarak imkânsız değerler; 1969 model araçlar (Faz 1'in 1985 sınırını ihlal eder); `Otv` sütunu hedef sızıntısı riski taşıdığından özellik setine alınmamalıdır.
+- **İş kuralları:** Faz 1 sınırları birlikte uygulandığında 4.285 kayıt (%2,12) elenmekte, 197.997 kayıt kalmaktadır — eleme oranı kabul edilebilir düzeydedir.
+- **Hazır bölünmeler:** Kaynak projenin kronolojik `train/val/test` dosyaları (134.409 / 28.802 / 28.803 = 192.014 satır) incelenmiş, kümeler arasında fiyat medyanı ve yıl ortalaması bakımından denge doğrulanmıştır. Projemizde rastgele bölme kullanıldığından bu metodolojik fark karşılaştırmalarda dikkate alınmalıdır.
+
+**Doğrulama**
+
+- `ml/eda_tubitak.py` sözdizimi ve `main()` girişi doğrulandı; betik raporu uçtan uca üretmektedir.
+- `git check-ignore` ile `data/raw/tubitak/` altındaki tüm ham dosyaların (≈136 MB) `.gitignore` kapsamında olduğu teyit edildi.
+
+**Sonraki adım (Faz 2.2):** `ml/data_adapter.py` ile sütun eşleştirmesi ve kategorik normalizasyon, `config.py` şemasının gerçek veriye göre güncellenmesi, log-hedef üzerinde üç modelin yeniden eğitimi ve emsal IQR filtresinin gerçek veriye kalibrasyonu.
+
+---
+
 ### 13 Kasım 2026, Saat 02:36 — Faz 1 Tamamlandı
 
 Faz 1 kapsamında proje iskeleti kurulmuş, sentetik ilan verisi üreteci yazılmış, veri sızıntısını önleyen ön işleme pipeline'ı inşa edilmiş ve üç baseline model aynı protokol altında eğitilip karşılaştırılmıştır. Aşağıda yapılan işlemler, karşılaşılan hatalar ve nihai metrikler sırasıyla kaydedilmiştir.
@@ -651,4 +681,4 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 ---
 
-*Son güncelleme: 13 Kasım 2026, 02:36 — Faz 1 tamamlandı.*
+*Son güncelleme: 13 Kasım 2026, 14:41 — Faz 2.1 tamamlandı (TÜBİTAK 2209-A veri seti entegrasyonu ve EDA).*
