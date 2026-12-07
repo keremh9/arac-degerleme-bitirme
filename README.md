@@ -2,7 +2,7 @@
 
 > İkinci el araç alıcıları, satıcıları ve küçük ölçekli galeriler için güncel piyasa verilerine dayalı **dinamik fiyat tahmini**, **değerleme güven aralığı** ve **açıklanabilirlik (SHAP)** sunan web platformu.
 
-**Durum:** Faz 2.2 tamamlandı — gerçek TÜBİTAK veri seti (`202.282` ilan) uyarlanıp temizlenmiş, LightGBM modeli eğitilmiş ve `models/` altına kaydedilmiştir (test R² = 0,9721).
+**Durum:** Faz 2.3 tamamlandı — gerçek TÜBİTAK veri seti üzerinde optimize edilmiş LightGBM modeli (test R² = 0,9724), SHAP tabanlı tahmin açıklaması ve %80 konformal güven aralığı (ampirik kapsama %80,49) çalışır durumda.
 
 ---
 
@@ -21,8 +21,10 @@
 11. [Kullanım](#11-kullanım)
 12. [Tasarım İlkeleri (Frontend)](#12-tasarım-ilkeleri-frontend)
 13. [Metodolojik Notlar ve Sınırlamalar](#13-metodolojik-notlar-ve-sınırlamalar)
-14. [Yol Haritası](#14-yol-haritası)
-15. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
+14. [Açıklanabilirlik, Belirsizlik ve Optimizasyon (Faz 2.3)](#14-açıklanabilirlik-belirsizlik-ve-optimizasyon-faz-23)
+15. [Model Sürümleri: v1 ve v2 Karşılaştırması](#15-model-sürümleri-v1-ve-v2-karşılaştırması)
+16. [Yol Haritası](#16-yol-haritası)
+17. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
 
 ---
 
@@ -47,7 +49,7 @@ Kapsam, 6 aylık tek kişilik bir lisans bitirme projesi olarak belirlenmiştir.
 | Veri işleme | pandas / numpy | 2.3.3 / 1.26.4 |
 | Makine öğrenmesi | scikit-learn | 1.7.2 |
 | Gradyan artırma | LightGBM / XGBoost | 4.7.0 / 3.4.1 |
-| Açıklanabilirlik | SHAP | *(Faz 2)* |
+| Açıklanabilirlik | SHAP | 0.46.0 |
 | Model kalıcılığı | joblib | 1.5.2 |
 | Backend | FastAPI + Uvicorn + Pydantic | 0.128.8 / 0.31.1 / 2.12.5 |
 | Veritabanı | SQLite (SQLAlchemy) | — |
@@ -77,15 +79,24 @@ arac-degerleme-bitirme/
 │   ├── eda_tubitak.py            # Gerçek veri keşifsel analizi (Faz 2.1)
 │   ├── data_adapter.py           # TÜBİTAK -> proje şeması eşleştirici (Faz 2.2)
 │   ├── train_real.py             # Gerçek veri üzerinde LightGBM eğitimi (Faz 2.2)
+│   ├── explain.py                # SHAP tabanlı tahmin açıklaması (Faz 2.3)
+│   ├── uncertainty.py            # Konformal güven aralığı (Faz 2.3)
+│   ├── tune_real.py              # Hiperparametre optimizasyonu, v1/v2 (Faz 2.3)
 │   ├── train.py                  # Eğitim, çapraz doğrulama, model seçimi
 │   └── artifacts/                # Eğitilmiş modeller ve metrikler — git'e eklenmez
 │       ├── best_model.joblib
 │       ├── model_comparison.csv
 │       └── model_metrics.json
 │
-├── models/                       # Faz 2.2 üretim artefaktları — git'e eklenmez
-│   ├── lgbm_real_v1.joblib
-│   └── preprocessor_real_v1.joblib
+├── models/                       # Faz 2.2/2.3 üretim artefaktları — git'e eklenmez
+│   ├── lgbm_real_v1.joblib       # Faz 2.2 modeli (referans)
+│   ├── preprocessor_real_v1.joblib
+│   ├── lgbm_real_v2.joblib       # Faz 2.3 optimize edilmiş model
+│   ├── preprocessor_real_v2.joblib
+│   └── model_comparison_v1_v2.json
+│
+├── tests/                        # Faz 2.3 doğrulama testleri (pytest)
+│   └── test_phase23.py
 │
 ├── backend/                      # (Faz 2) FastAPI uç noktaları
 │   ├── routers/
@@ -113,6 +124,10 @@ pip install -r requirements.txt
 
 # 3. Uçtan uca çalıştırma (veri yoksa üretir, sonra eğitir)
 python -m ml.train
+
+# 4. Gerçek veri hattı ve doğrulama testleri
+python -m ml.train_real
+python -m pytest
 ```
 
 ---
@@ -440,6 +455,24 @@ Kaydedilen modelin yeniden yüklenip **ham alanlarla** tahmin üretme yeteneği 
 
 ## 11. Kullanım
 
+### 11.1 Gerçek veri hattı (Faz 2.2 / 2.3)
+
+```bash
+# LightGBM v1 modelini gerçek veride eğit
+python -m ml.train_real
+
+# Emsal IQR filtresini açarak eğit (varsayılan kapalı)
+python -m ml.train_real --enable-peer-iqr
+
+# Hiperparametre araması yap, v2 artefaktlarını üret
+python -m ml.tune_real --n-iter 14
+
+# Doğrulama testleri
+python -m pytest
+```
+
+### 11.2 Faz 1 sentetik hat
+
 ```bash
 # Uçtan uca eğitim (ham veri yoksa üretir)
 python -m ml.train
@@ -500,14 +533,197 @@ Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
 
 ---
 
-## 14. Yol Haritası
+## 14. Açıklanabilirlik, Belirsizlik ve Optimizasyon (Faz 2.3)
+
+Üç bileşen, bir tahmini **karar verilebilir** hâle getirir: hangi faktörlerin
+fiyatı ittiği (SHAP), bu tahminin ne kadar oynayabileceği (güven aralığı) ve
+modelin kendisinin yeterince iyi ayarlanıp ayarlanmadığı (hiperparametre).
+
+### 14.1 SHAP Açıklama Modülü (`ml/explain.py`)
+
+Her tahmin için özellik katkılarını **TL cinsinden** hesaplar. Yöntem,
+`LightGBM` ağaç yapısı üzerinde `shap.TreeExplainer`'dır; `KernelExplainer`'a
+kıyasla modele tekrar tekrar sorgu atmaz ve tam sonuç verir.
+
+Faz 3'ün `/explain` uç noktası için arayüz:
+
+```python
+from ml.explain import get_explainer
+
+explainer = get_explainer()          # süreç ömrü boyunca tek örnek (lru_cache)
+result = explainer.explain({          # ham araç özellikleri
+    "brand": "Volkswagen", "model": "Golf", "model_year": 2021, "km": 60_000, ...
+})
+
+result["prediction"]        # 1.642.599,37
+result["base_value"]        # 1.009.962,60  (modelin ortalama tahmini)
+result["top_positive"]      # fiyatı artıran ilk 6 faktör
+result["top_negative"]      # fiyatı düşüren ilk 6 faktör
+result["additivity_error"]  # 0,0 — taban + katkı toplamı = tahmin
+```
+
+**İki teknik ayrıntı:**
+
+- **Kaynak sütuna geri eşleme.** `OneHotEncoder` bir sütunu `brand_Volkswagen`
+  biçiminde genişletir; bu seviyeler tek bir `brand` faktöründe toplanır, aksi
+  hâlde kullanıcı aynı özelliğin onlarca satırını görür. Eşleme, "adı ham bir
+  sütun değilse **ve** `sütun_` öneki taşıyorsa" kuralıyla yapılır. İki koşul
+  birlikte gerekir: `model_year` ham bir sütundur, tek başına önek kuralı onu
+  yanlışlıkla `model` sütununa bağlar ve iki ayrı özellik tek faktörde birleşirdi
+  (bu hata geliştirme sırasında test tarafından yakalanmıştır).
+- **TargetEncoder sınırı.** `model` (544 seviye) ve `equipment` (~4.700 seviye)
+  hedef kodlamayla tek bir sayıya indirildiğinden bu iki faktör alt kategorilere
+  ayrıştırılamaz. Bu bilinçli bir ödünçtür: yüksek kardinalitede `OneHot` seyrek
+  ve gürültülü bir matris üretirdi.
+
+Toplanabilirlik (additivity) her çağrıda doğrulanır ve `additivity_error`
+alanında döner; sıfırdan büyük bir değer, açıklamanın tahminle tutarsız
+olduğunu gösterir.
+
+### 14.2 Güven Aralığı (`ml/uncertainty.py`)
+
+Nokta tahmini karar vermek için yetersizdir. Yöntem **çapraz konformal
+tahmindir** (cross-conformal): eğitim seti 5 kata bölünür, her kat için
+dışarıda kalan tahminler üretilir, mutlak artıklar toplanır ve aralık
+genişliği bunların `(1-α)` yüzdeliği olarak alınır. Artıkların normal
+dağıldığı varsayılmaz; kapsama oranı test setinde **doğrulanabilir**.
+
+İki düzeltme uygulanır:
+
+| Düzeltme | Gerekçe |
+|---|---|
+| **Segment bazlı genişlik** | Hata mutlak ölçekte fiyatla büyür. Tek global genişlik ucuz araçta fazla geniş, pahalıda fazla dar kalır. Tahmin dörttebirlik dilimlerine ayrılır, her dilim kendi genişliğini alır. |
+| **Nadirlik payı** | Eğitimde görülmemiş kategori veya eksik teknik alan içeren araçta model daha az güvenilirdir. Pay, alışılmadık araçların artıklarından **ampirik olarak** ölçülür (×1,32), üst sınırı ×2,0'dır. |
+
+**Mantıksızlık korumaları** (uç/nadir girdilerde test edilmiştir):
+
+- Alt sınır `MIN_REAL_PRICE_TL` (150.000 TL) altına **inmez** — model bu
+  eşiğin altındaki kayıtları hiç görmemiştir.
+- Aralık, tahminin `%150`'sinden geniş olamaz.
+- Ters aralık (üst < alt) üretilmez.
+- Alt sınır sıfıra veya negatife düşmez.
+
+Uç senaryolarda doğrulanan davranış:
+
+| Senaryo | Tahmin | Alt | Üst | Genişlik |
+|---|---|---|---|---|
+| Normal (VW Golf 2021) | 1.642.599 | 1.441.706 | 1.843.493 | 401.786 |
+| Görülmemiş marka + model | 1.733.576 | 1.497.447 | 1.969.705 | 472.258 |
+| Tüm teknik alanlar eksik | 1.674.336 | 1.468.638 | 1.880.034 | 411.396 |
+| Çok eski, 900.000 km | 403.380 | 340.830 | 465.929 | 125.100 |
+| Lüks uç (S 500, 2026) | 6.517.404 | 6.298.893 | 6.735.915 | 437.022 |
+| En ucuz makul (Fiat 126) | 494.472 | 396.874 | 592.071 | 195.197 |
+
+Genişlik fiyatla birlikte büyür (ucuz segmentte 125 bin, lüks segmentte 437
+bin) ve görülmemiş marka girdisinde genişler. Alt sınır hiçbir senaryoda
+150.000 TL'nin altına inmez.
+
+**Ampirik kapsama (test seti, 39.575 satır):** istenen %80 → gerçekleşen
+**%80,36**. Negatif alt sınır yok, ters aralık yok, minimum alt sınır
+150.000 TL.
+
+### 14.3 Hiperparametre Optimizasyonu (`ml/tune_real.py`)
+
+`RandomizedSearchCV` ile 9 hiperparametre boyutunda arama yapılır. **Arama
+pipeline üzerinde** yürütülür, çıplak model üzerinde değil: ham özellikler
+kategorik metin sütunları içerdiğinden model bunları doğrudan kabul etmez ve
+pipeline'a vermek her katın dönüştürücülerini yalnızca kendi eğitim kısmında
+fit etmesini garanti eder (sızıntı yok).
+
+**Değerlendirme disiplini:** seçim yalnızca `cv_rmse_mean` üzerinden yapılır;
+test seti arama sırasında **hiç kullanılmaz**, yalnızca en sonda v1 ve v2 için
+raporlanır. Aksi hâlde test seti bir hiperparametre gibi harcanır (Bölüm 8.4).
+
+`python -m ml.tune_real` betiği v1'i de aynı protokolle yeniden ölçer
+(CV RMSE 173.921 — referans 173.930 ile 9 TL fark), böylece karşılaştırmanın
+"aynı kutu" üzerinde yapıldığı kanıtlanır.
+
+Ayrıntılı v1/v2 sonuçları için Bölüm 15.2'ye bakın.
+
+---
+
+## 15. Model Sürümleri: v1 ve v2 Karşılaştırması
+
+### 15.1 Protokol
+
+| Bileşen | Değer |
+|---|---|
+| Veri | 197.873 temiz satır (Faz 2.2 ile aynı) |
+| Bölünme | %80 / %20, `random_state=42`, `shuffle=True` |
+| Eğitim / test | 158.298 / 39.575 satır |
+| Çapraz doğrulama | 5 katlı `KFold`, aynı katlar |
+| Seçim ölçütü | `cv_rmse_mean` — test seti seçimde **kullanılmadı** |
+| Arama | `RandomizedSearchCV`, 14 aday × 5 kat = 70 fit |
+
+v1, Faz 2.2'de elle ayarlanmış muhafazakâr parametrelerdir. v2, aynı protokol
+altında 9 hiperparametre boyutunda yapılan aramanın kazananıdır.
+
+### 15.2 Sonuçlar
+
+| Sürüm | Test RMSE | Test MAE | Test R² | CV RMSE | CV std | CV R² | Eğitim (sn) |
+|---|---|---|---|---|---|---|---|
+| v1 | 158.779 | 79.262 | 0,9721 | 173.921 | ±11.203 | 0,9673 | 4,96 |
+| **v2** | **157.987** | **78.386** | **0,9724** | **172.329** | ±11.719 | **0,9679** | 9,59 |
+| **Fark** | **−793 (−%0,50)** | −876 | +0,0003 | **−1.592 (−%0,92)** | — | +0,0006 | ×1,9 |
+
+**Seçilen: v2.** CV RMSE'de 1.592 TL (−%0,92) iyileşme; test RMSE'sinde de
+aynı yönde −793 TL. Test ve CV metrikleri **aynı yönde** hareket ettiği için
+iyileşme tek bir şanslı bölünmenin ürünü değildir.
+
+v2'nin kazanan parametreleri:
+
+```python
+{
+    "n_estimators": 1600,      # daha fazla ağaç
+    "learning_rate": 0.015,    # daha yavaş öğrenme (gürültüye karşı)
+    "num_leaves": 127,         # daha geniş ağaç
+    "min_child_samples": 20,   # daha küçük yapraklar
+    "subsample": 0.70,         # daha agresif satır örnekleme
+    "colsample_bytree": 0.60,  # daha agresif sütun örnekleme
+    "reg_lambda": 8.0,         # 8× daha güçlü L2 cezası
+    "reg_alpha": 0.1,
+}
+```
+
+**Yorum:** Arama, daha büyük ve daha yavaş öğrenen bir modeli daha güçlü
+düzenlileştirmeyle dengeledi — yani yüksek kardinaliteli `TargetEncoder`
+sütunlarının yarattığı ezberleme riskine karşı koydu. `reg_lambda`'nın 1,0'dan
+8,0'a çıkması bunun en açık göstergesidir.
+
+Kazanç mütevazıdır (%0,92). Bu beklenen bir sonuçtur: v1 zaten elle
+kalibre edilmiş makul bir başlangıçtı ve gerçek veri setinde 158 bin satırla
+ciddi bir aşırı öğrenme yoktu. Kazancın büyüklüğünden çok **yönünün
+tutarlılığı** önemlidir — CV ve test aynı yönde iyileşti.
+
+### 15.3 Üretilen artefaktlar
+
+| Dosya | İçerik | Git durumu |
+|---|---|---|
+| `models/lgbm_real_v2.joblib` | Optimize edilmiş pipeline (ön işleme + model) | İzlenmez |
+| `models/preprocessor_real_v2.joblib` | v2 ön işleme dönüştürücüsü (SHAP için) | İzlenmez |
+| `models/lgbm_real_v2_metrics.json` | v2 + v1 metrikleri, parametreler, delta | İzlenmez |
+| `models/model_comparison_v1_v2.json` | Yan yana karşılaştırma ve protokol kaydı | İzlenmez |
+| `models/interval_calibrator_v2.joblib` | Konformal aralık kalibratörü | İzlenmez |
+| `models/interval_calibration_report.json` | Kapsama doğrulaması ve segment genişlikleri | İzlenmez |
+
+Artefaktlar `.gitignore` kapsamındadır: ikili dosyalar makineye bağımlıdır ve
+`python -m ml.train_real` / `python -m ml.tune_real` / `python -m ml.calibrate`
+komutlarıyla yeniden üretilir.
+
+`ml/explain.py` ve `ml/uncertainty.py` varsayılan olarak **v2**'yi kullanır
+(v2 yoksa v1'e düşer), böylece Faz 3 uç noktaları optimize edilmiş modeli
+otomatik olarak açıklar.
+
+---
+
+## 16. Yol Haritası
 
 | Faz | Kapsam | Durum |
 |---|---|---|
 | **1** | Proje iskeleti, sentetik veri, sızıntısız pipeline, baseline modeller, README | **Tamamlandı** |
 | **2.1** | TÜBİTAK 2209-A gerçek veri seti entegrasyonu ve EDA | **Tamamlandı** |
 | **2.2** | `ml/data_adapter.py`, gerçek veride iş kuralları ve LightGBM modeli (`models/`) | **Tamamlandı** |
-| 2.3 | SHAP açıklama modülü, güven aralığı (quantile/conformal), hiperparametre optimizasyonu | Planlandı |
+| **2.3** | SHAP açıklama modülü, güven aralığı (konformal), hiperparametre optimizasyonu ve v1/v2 karşılaştırması | **Tamamlandı** |
 | 3 | FastAPI (`/predict`, `/explain`, `/market-trends`), SQLite katmanı, Pydantic şemaları | Planlandı |
 | 4 | React arayüzü (Vite), split workspace, SHAP şelale grafiği, emsal tablosu | Planlandı |
 | 5 | Testler, Docker, dağıtım, tez dokümantasyonu | Planlandı |
@@ -515,6 +731,55 @@ Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
 ---
 
 ## Geliştirme Günlüğü (Changelog)
+
+### 13 Kasım 2026, Saat 16:10 — Faz 2.3: Açıklanabilirlik, Belirsizlik ve Optimizasyon Tamamlandı
+
+Bir tahmini karar verilebilir kılan üç bileşen eklendi: SHAP açıklaması, konformal güven aralığı ve hiperparametre optimizasyonu.
+
+**Üretilen dosyalar**
+
+| Dosya | İçerik |
+|---|---|
+| `ml/explain.py` | SHAP tabanlı tahmin açıklaması; `/explain` için temiz arayüz |
+| `ml/uncertainty.py` | Çapraz konformal güven aralığı ve kapsama doğrulaması |
+| `ml/tune_real.py` | Hiperparametre araması, v2 artefaktları, v1/v2 karşılaştırması |
+| `ml/calibrate.py` | Aralık kalibratörünü üretip diske kaydeder |
+| `tests/test_phase23.py` | 12 doğrulama testi (SHAP + aralık) |
+| `pytest.ini` | Test yapılandırması |
+
+**1. SHAP açıklama modülü**
+
+- `shap.TreeExplainer` ile ağaç yapısı üzerinde tam ve hızlı SHAP değerleri; `KernelExplainer` gibi modele tekrar tekrar sorgu atmıyor.
+- `explain()` ham araç özelliklerini alıp JSON'a serileştirilebilir sözlük döndürüyor: `prediction`, `base_value`, `factors`, `top_positive`, `top_negative`.
+- OneHot ile açılan seviyeler kaynak sütunda toplanıyor (`brand_Volkswagen` → `brand`).
+- **Yakalanan hata:** İlk sürümde önek kuralı `model_year` adlı ham sayısal sütunu `model_` önekiyle eşleştirip `model` faktörüne bağlıyordu; iki ayrı özellik tek faktörde birleşiyordu. Kural "adı ham sütun değilse **ve** önek taşıyorsa" biçiminde düzeltildi. Bu hatayı test yakaladı.
+- Toplanabilirlik her çağrıda doğrulanıyor (`additivity_error` = 0,0).
+
+**2. Güven aralığı**
+
+- Çapraz konformal tahmin: eğitim katı 5 kata bölünüp dışarıda kalan tahminlerden mutlak artıklar toplanıyor; dağılım varsayımı yok.
+- Segment bazlı genişlik (dörttebirlik dilimler) + ampirik nadirlik payı (×1,32, üst sınır ×2,0).
+- Mantıksızlık korumaları: alt sınır 150.000 TL'nin altına inmiyor, aralık tahminin %150'sinden geniş olamıyor, ters aralık üretilmiyor.
+- **Doğrulama:** 6 uç senaryoda (görülmemiş marka, tüm teknik alanlar eksik, 900.000 km, lüks S 500, en ucuz makul araç) tüm sınırlar geçerli.
+- **Ampirik kapsama (v2, test seti 39.575 satır):** istenen %80 → gerçekleşen **%80,49**.
+
+**3. Hiperparametre optimizasyonu**
+
+- `RandomizedSearchCV`, 14 aday × 5 kat, pipeline üzerinde (sızıntı yok).
+- Seçim yalnızca `cv_rmse_mean` üzerinden; test seti aramada kullanılmadı.
+- v1 aynı protokolle yeniden ölçüldü (CV RMSE 173.921 — referans 173.930 ile 9 TL fark), karşılaştırmanın aynı kutu üzerinde olduğu kanıtlandı.
+
+| Sürüm | Test RMSE | Test MAE | Test R² | CV RMSE | CV std | CV R² |
+|---|---|---|---|---|---|---|
+| v1 | 158.779 | 79.262 | 0,9721 | 173.921 | ±11.203 | 0,9673 |
+| **v2** | **157.987** | **78.386** | **0,9724** | **172.329** | ±11.719 | **0,9679** |
+| Fark | −793 (−%0,50) | −876 | +0,0003 | −1.592 (−%0,92) | — | +0,0006 |
+
+Kazanç mütevazı ama **CV ve test aynı yönde**; tek bir şanslı bölünmenin ürünü değil. `reg_lambda` 1,0 → 8,0 çıkması, aramanın yüksek kardinaliteli `TargetEncoder` sütunlarına karşı düzenlileştirmeyi güçlendirdiğini gösteriyor.
+
+**Ek not:** `shap` kurulurken `pip` bağımlılık çözücüsü `numpy`'yi 2.4.6'ya yükseltti ve projenin kilitli sürümünü (1.26.4) bozdu. `numpy==1.26.4` ve `shap==0.46.0` birlikte sabitlenerek geri alındı; tüm yığın (pandas 2.3.3, sklearn 1.7.2, LightGBM 4.7.0) yeniden doğrulandı.
+
+---
 
 ### 13 Kasım 2026, Saat 15:20 — Faz 2.2: Gerçek Veri Adaptörü ve LightGBM Modeli Tamamlandı
 
@@ -741,4 +1006,4 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 ---
 
-*Son güncelleme: 13 Kasım 2026, 15:20 — Faz 2.2 tamamlandı (gerçek veri adaptörü ve LightGBM modeli).*
+*Son güncelleme: 13 Kasım 2026, 16:10 — Faz 2.3 tamamlandı (SHAP açıklaması, konformal güven aralığı, hiperparametre optimizasyonu).*

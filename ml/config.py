@@ -174,6 +174,17 @@ REAL_MODEL_PATH = MODELS_DIR / "lgbm_real_v1.joblib"
 REAL_PREPROCESSOR_PATH = MODELS_DIR / "preprocessor_real_v1.joblib"
 REAL_METRICS_PATH = MODELS_DIR / "lgbm_real_v1_metrics.json"
 
+# Faz 2.3: hiperparametre optimizasyonuyla üretilen v2 artefaktları. Aynı veri,
+# aynı bölünme ve aynı CV protokolü kullanıldığı için v1 ile doğrudan
+# karşılaştırılabilir. Üretimde varsayılan olarak v2 kullanılır.
+V2_MODEL_PATH = MODELS_DIR / "lgbm_real_v2.joblib"
+V2_PREPROCESSOR_PATH = MODELS_DIR / "preprocessor_real_v2.joblib"
+V2_METRICS_PATH = MODELS_DIR / "lgbm_real_v2_metrics.json"
+COMPARISON_V1_V2_PATH = MODELS_DIR / "model_comparison_v1_v2.json"
+
+# Faz 2.3: güven aralığı kalibratörü (çapraz konformal artıklar).
+INTERVAL_CALIBRATOR_PATH = MODELS_DIR / "interval_calibrator_v2.joblib"
+
 # --- İş kuralları ---------------------------------------------------------
 # Sınırlar Faz 2.1 EDA bulgularına göre gerçek dağılıma kalibre edilmiştir.
 MIN_REAL_PRICE_TL = 150_000

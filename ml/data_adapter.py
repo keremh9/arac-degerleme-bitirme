@@ -594,6 +594,19 @@ def split_feature_target(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     Hedef ham fiyattır (log değil): metrikler TL cinsinden raporlanacak, bu
     yüzden model ve değerlendirme aynı ölçekte kalır.
     """
+    features = prepare_features(frame)
+    target = frame["price"].astype(float)
+    return features, target
+
+
+def prepare_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Model girdisi olacak özellik matrisini hazırlar.
+
+    Girdi, ``add_real_engineered_features`` uygulanmış bir DataFrame ya da
+    tek bir aracın ham özelliklerini taşıyan sözlükten kurulmuş bir çerçeve
+    olabilir. Dönen matris, sütun sırası ve tipleri bakımından eğitimdekiyle
+    birebir aynıdır; API katmanı da bu fonksiyonu çağırır.
+    """
     required = REAL_MODEL_NUMERIC_FEATURES + REAL_CATEGORICAL_FEATURES
     missing = [column for column in required if column not in frame.columns]
     if missing:
@@ -608,5 +621,4 @@ def split_feature_target(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     for column in REAL_CATEGORICAL_FEATURES:
         features[column] = features[column].astype(object).where(features[column].notna(), np.nan)
 
-    target = frame["price"].astype(float)
-    return features, target
+    return features
