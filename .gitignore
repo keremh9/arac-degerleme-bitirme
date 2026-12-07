@@ -15,6 +15,10 @@ data/processed/*
 ml/artifacts/*
 !ml/artifacts/.gitkeep
 
+# Faz 2.2 üretim artefaktları
+models/*
+!models/.gitkeep
+
 # ---------------------------------------------------------------------------
 # Python
 # ---------------------------------------------------------------------------

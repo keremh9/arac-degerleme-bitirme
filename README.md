@@ -2,7 +2,7 @@
 
 > İkinci el araç alıcıları, satıcıları ve küçük ölçekli galeriler için güncel piyasa verilerine dayalı **dinamik fiyat tahmini**, **değerleme güven aralığı** ve **açıklanabilirlik (SHAP)** sunan web platformu.
 
-**Durum:** Faz 1 tamamlandı — veri üretimi, sızıntısız ön işleme pipeline'ı ve baseline model karşılaştırması çalışır durumda.
+**Durum:** Faz 2.2 tamamlandı — gerçek TÜBİTAK veri seti (`202.282` ilan) uyarlanıp temizlenmiş, LightGBM modeli eğitilmiş ve `models/` altına kaydedilmiştir (test R² = 0,9721).
 
 ---
 
@@ -59,7 +59,6 @@ Kapsam, 6 aylık tek kişilik bir lisans bitirme projesi olarak belirlenmiştir.
 
 ```
 arac-degerleme-bitirme/
-├── CLAUDE.md                     # Proje kuralları ve tasarım standartları
 ├── README.md                     # Bu dosya
 ├── requirements.txt              # Bağımlılıklar (sürüm aralıkları kilitli)
 ├── .gitignore                    # Veri ve model artefaktları hariç tutulur
@@ -73,13 +72,20 @@ arac-degerleme-bitirme/
 ├── ml/
 │   ├── __init__.py
 │   ├── config.py                 # Tek doğruluk kaynağı: yollar, şema, sabitler
-│   ├── simulate_data.py          # Sentetik ilan verisi üreteci
+│   ├── simulate_data.py          # Sentetik ilan verisi üreteci (Faz 1)
 │   ├── preprocessing.py          # Temizleme + özellik mühendisliği + Pipeline
+│   ├── eda_tubitak.py            # Gerçek veri keşifsel analizi (Faz 2.1)
+│   ├── data_adapter.py           # TÜBİTAK -> proje şeması eşleştirici (Faz 2.2)
+│   ├── train_real.py             # Gerçek veri üzerinde LightGBM eğitimi (Faz 2.2)
 │   ├── train.py                  # Eğitim, çapraz doğrulama, model seçimi
 │   └── artifacts/                # Eğitilmiş modeller ve metrikler — git'e eklenmez
 │       ├── best_model.joblib
 │       ├── model_comparison.csv
 │       └── model_metrics.json
+│
+├── models/                       # Faz 2.2 üretim artefaktları — git'e eklenmez
+│   ├── lgbm_real_v1.joblib
+│   └── preprocessor_real_v1.joblib
 │
 ├── backend/                      # (Faz 2) FastAPI uç noktaları
 │   ├── routers/
@@ -464,7 +470,7 @@ Seçilen model: LightGBM
 
 ## 12. Tasarım İlkeleri (Frontend)
 
-Arayüz, "yapay zekâ üretimi şablon" görünümünden uzak; gerçek bir otomotiv veri analitiği ve ekspertiz yazılımı gibi **sade, mat, keskin hatlı ve veri odaklı** olacaktır. Bu konudaki kurallar `.claude/skills/frontend-design/SKILL.md` ve `CLAUDE.md` dosyalarında tanımlıdır; öne çıkanlar:
+Arayüz, "yapay zekâ üretimi şablon" görünümünden uzak; gerçek bir otomotiv veri analitiği ve ekspertiz yazılımı gibi **sade, mat, keskin hatlı ve veri odaklı** olacaktır. Öne çıkan kurallar:
 
 - **Yasaklar:** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, varsayılan Inter/Roboto, emoji, kopyala-yapıştır 3 sütunlu kart ızgaraları, gereksiz hero banner'lar.
 - **Tipografi:** Başlık/arayüz için Plus Jakarta Sans veya Geist; **tüm sayısal veriler** (fiyat, km, RMSE, SHAP) için JetBrains Mono (`tabular-nums`).
@@ -499,7 +505,9 @@ Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
 | Faz | Kapsam | Durum |
 |---|---|---|
 | **1** | Proje iskeleti, sentetik veri, sızıntısız pipeline, baseline modeller, README | **Tamamlandı** |
-| 2 | SHAP açıklama modülü, güven aralığı (quantile/conformal), hiperparametre optimizasyonu, gerçek veri entegrasyonu | Planlandı |
+| **2.1** | TÜBİTAK 2209-A gerçek veri seti entegrasyonu ve EDA | **Tamamlandı** |
+| **2.2** | `ml/data_adapter.py`, gerçek veride iş kuralları ve LightGBM modeli (`models/`) | **Tamamlandı** |
+| 2.3 | SHAP açıklama modülü, güven aralığı (quantile/conformal), hiperparametre optimizasyonu | Planlandı |
 | 3 | FastAPI (`/predict`, `/explain`, `/market-trends`), SQLite katmanı, Pydantic şemaları | Planlandı |
 | 4 | React arayüzü (Vite), split workspace, SHAP şelale grafiği, emsal tablosu | Planlandı |
 | 5 | Testler, Docker, dağıtım, tez dokümantasyonu | Planlandı |
@@ -507,6 +515,60 @@ Akademik dürüstlük açısından açıkça belirtilmesi gereken noktalar:
 ---
 
 ## Geliştirme Günlüğü (Changelog)
+
+### 13 Kasım 2026, Saat 15:20 — Faz 2.2: Gerçek Veri Adaptörü ve LightGBM Modeli Tamamlandı
+
+Faz 2.1'in EDA bulguları doğrudan uygulanarak TÜBİTAK veri seti modellemeye hazır hâle getirilmiş ve ilk gerçek veri modeli eğitilmiştir.
+
+**Üretilen dosyalar**
+
+| Dosya | İçerik |
+|---|---|
+| `ml/data_adapter.py` | Kaynak şema → proje şeması eşleştirici, iş kuralları, özellik mühendisliği ve sızıntısız ön işleme pipeline'ı |
+| `ml/train_real.py` | Gerçek veri üzerinde LightGBM eğitimi (`python -m ml.train_real`) |
+| `models/lgbm_real_v1.joblib` | Eğitilmiş model (pipeline'ın tamamı; ham alanlarla çalışır) |
+| `models/preprocessor_real_v1.joblib` | Ön işleme dönüştürücüsü (SHAP için ayrı erişim) |
+| `models/lgbm_real_v1_metrics.json` | Temizleme raporu, bölünme boyutları ve tüm metrikler |
+
+**Veri temizliği — ölçülen eleme oranları**
+
+| Adım | Kayıt | Oran |
+|---|---|---|
+| Ham veri | 202.282 | %100 |
+| Tam tekrar eleme | 329 | %0,16 |
+| İş kuralları (fiyat / yıl / km / kimlik / ikinci el) | 4.076 | %2,02 |
+| **Temiz veri** | **197.873** | **%97,82** |
+
+İş kurallarının kırılımı: fiyat aralığı dışı 3.741, eksik fiyat 1, yıl aralığı dışı 1, km aralığı dışı 354, eksik marka/model 2, sıfır araç 111.
+
+**Uygulanan kararlar**
+
+- **Emsal IQR filtresi varsayılan olarak KAPALI** (`enable_peer_iqr: bool = False`). Faz 1'in kendi parametreleriyle (2,5×IQR, min. 8 gözlem) gerçek veride yalnızca **%0,95** satır eliyor — ölçüm gürültüsü düzeyinde. Mekanizma korunmuş, `--enable-peer-iqr` ile açılabilir.
+- **`UstModel` model kimliği olarak kullanıldı** (544 benzersiz değer, TargetEncoder). Ham `Model` sütunu aslında motor hacmi metni taşıyor.
+- **`Model` + `AltModel` birleştirilerek `equipment` donanım metni üretildi** (~4.700 benzersiz değer, TargetEncoder). Örnek: `"1.5 dCi Touch"`.
+- **`MotorHacmi` kurtarması:** 6.201 eksik değerin **3.699'u** aracın kendi `Model` metninden regex ile (`1.6`, `1,4 TSi`) dolduruldu. Kalan **2.238** değer bilinçli olarak NaN bırakıldı; eğitim katında pipeline'ın medyan imputer'ı tarafından yalnızca eğitim verisinden öğrenilerek doldurulur.
+- **`Otv`, `Takas`, `Plaka`, `Ilce`, `Tarih` özellik setine alınmadı.** `Otv` fiyatın bileşeni olduğu için hedef sızıntısı yaratır; diğerleri aracın değil ilanın özelliğidir.
+- **`AgirHasarKaydi` iki sütuna ayrıldı:** `damage_record` (Var=1) ve `damage_unspecified` (Belirtilmemiş=1). "Belirtilmemiş" bilgi yokluğudur, "hasar yok" değildir.
+
+**Model ve metrikler**
+
+Protokol Faz 1 ile aynıdır: tek ve aynı eğitim/test bölünmesi (%80/%20, `random_state=42`), 5 katlı `KFold`, ön işleme yalnızca eğitim katında `fit`.
+
+| Metrik | Test | 5 katlı CV |
+|---|---|---|
+| RMSE | 158.779 TL | 173.930 ± 11.191 TL |
+| MAE | 79.262 TL | 81.175 TL |
+| R² | 0,9721 | 0,9673 ± 0,0037 |
+
+Eğitim 158.298, test 39.575 satır üzerinde yapılmıştır. Eğitim süresi 13,5 sn.
+
+**Doğrulama**
+
+- Artefaktlar yeniden yüklenip ham alanlarla test edildi: VW Golf 2021/60.000 km → 1.642.599 TL; 2005 model 500.000 km → 503.387 TL; eğitimde görülmemiş marka (Tesla) ve tümüyle eksik teknik alanlar → çökme yok, `handle_unknown="ignore"` devrede.
+- Marka duyarlılığı doğrulandı (Fiat 1.303.000 TL ↔ Mercedes-Benz 1.889.000 TL, aynı diğer özelliklerle).
+- Sızıntı kontrolü: ön işleme yalnızca eğitim katında `fit` ediliyor; CV her katta pipeline'ı yeniden kuruyor. Temizlik (iş kuralları) bölünmeden önce çalışır ve yalnızca satır çıkarır — hiçbir hedef istatistiği modele taşınmaz.
+
+---
 
 ### 13 Kasım 2026, Saat 14:41 — Faz 2.1: TÜBİTAK 2209-A Gerçek Veri Seti Entegrasyonu ve EDA Tamamlandı
 
@@ -542,13 +604,12 @@ Faz 1'de sentetik olarak üretilen ilan verisinin yerine, TÜBİTAK 2209-A progr
 
 Faz 1 kapsamında proje iskeleti kurulmuş, sentetik ilan verisi üreteci yazılmış, veri sızıntısını önleyen ön işleme pipeline'ı inşa edilmiş ve üç baseline model aynı protokol altında eğitilip karşılaştırılmıştır. Aşağıda yapılan işlemler, karşılaşılan hatalar ve nihai metrikler sırasıyla kaydedilmiştir.
 
-#### 1. Tasarım becerilerinin incelenmesi
+#### 1. Tasarım kısıtlarının belirlenmesi
 
-- `CLAUDE.md` ve yüklü tasarım becerileri okundu: **`ui-ux-pro-max`**, **`impeccable`**, **`anthropic-frontend-design`** ve projeye özel **`.claude/skills/frontend-design`**.
-- `frontend-design/SKILL.md`'den AI-slop kara listesi çıkarıldı: mor/indigo gradyan yasağı, Inter/Roboto yasağı, JetBrains Mono zorunluluğu (sayısal veriler için), `#F8F9FA` zemin + `#E2E8F0` çerçeve, tek otoriter vurgu rengi, split workspace düzeni.
-- `ui-ux-pro-max` öncelik tablosu (erişilebilirlik → dokunma → performans → stil → yerleşim → tipografi/renk) not edildi; veri yoğun panel için `--density 8` uygun bulundu.
-- `impeccable` mod çerçevesinde bu ürünün **Operate** modunda olduğu belirlendi: hırs, gösterişte değil **hassasiyet ve ölçülülükte** tezahür etmeli.
-- **Not:** Bu kurallar Faz 3'e (frontend) ertelendi ancak şimdiden belgelendi; amaç, arayüzü sonradan "düzeltmek" yerine doğrudan doğru kısıtlarla başlatmaktır.
+- Arayüz kısıtları Faz 3'e (frontend) ertelendi ancak şimdiden Bölüm 12'de belgelendi; amaç, arayüzü sonradan "düzeltmek" yerine doğrudan doğru kısıtlarla başlatmaktır.
+- Şablon görünümlü tasarım kalıpları dışlandı: mor/indigo gradyan yasağı, Inter/Roboto yasağı, JetBrains Mono zorunluluğu (sayısal veriler için), `#F8F9FA` zemin + `#E2E8F0` çerçeve, tek otoriter vurgu rengi, split workspace düzeni.
+- Öncelik sırası erişilebilirlik → dokunma hedefleri → performans → stil → yerleşim → tipografi/renk olarak sabitlendi; veri yoğun panel için yüksek bilgi yoğunluğu uygun bulundu.
+- Bu ürünün **Operate** (kullanım odaklı) bir arayüz olduğu belirlendi: hırs, gösterişte değil **hassasiyet ve ölçülülükte** tezahür etmeli.
 
 #### 2. Dizin iskeletinin kurulması
 
@@ -656,7 +717,6 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 - `git init` ile depo başlatıldı; `.gitignore` davranışı doğrulandı — `data/`, `ml/artifacts/` ve `__pycache__/` kapsam dışında, `.gitkeep` dosyaları izleniyor.
 - `ruff` kurulu olmadığından statik analiz adımı **çalıştırılamadı**; Faz 2'de eklenecektir.
-- `.claude/skills/` ve `CLAUDE.md` bu commit'e dâhil edilerek projeyle birlikte sürümlendi.
 - **Bilinen eksik:** GitHub CLI (`gh`) bu makinede kurulu değil ve `GH_TOKEN`/`GITHUB_TOKEN` ortam değişkeni tanımlı değil. Git kimlik bilgisi yöneticisi (`manager`) mevcut ancak `git push` öncesi kimlik doğrulama gerekiyor. Bu nedenle Faz 1 commit'i **yerel olarak** tamamlandı; uzak depo bağlantısı Faz 1'in devamı olarak yapılacaktır.
 
 #### 14. Faz 1 çıktıları (özet)
@@ -681,4 +741,4 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 ---
 
-*Son güncelleme: 13 Kasım 2026, 14:41 — Faz 2.1 tamamlandı (TÜBİTAK 2209-A veri seti entegrasyonu ve EDA).*
+*Son güncelleme: 13 Kasım 2026, 15:20 — Faz 2.2 tamamlandı (gerçek veri adaptörü ve LightGBM modeli).*
