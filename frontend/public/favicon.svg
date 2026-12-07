@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Araç Değer">
+  <rect width="64" height="64" rx="14" fill="#D97706" />
+  <path
+    d="M19 45V19h11.4c8.1 0 13.1 4.6 13.1 13s-5 13-13.1 13H19zm7.6-6.3h3.5c3.7 0 5.8-2.3 5.8-6.7s-2.1-6.7-5.8-6.7h-3.5v13.4z"
+    fill="#FFFFFF"
+  />
+</svg>

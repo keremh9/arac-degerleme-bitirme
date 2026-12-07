@@ -540,19 +540,20 @@ Seçilen model: LightGBM
 
 ## 12. Tasarım İlkeleri (Frontend)
 
-Arayüz, öğrenci projesi değil **kullanılabilir bir ürün** izlenimi verecek biçimde tasarlanmıştır: sıcak kâğıt zemin, beyaz kartlar, katmanlı gölge ve turuncu marka rengi. İlk sürümün gri ve sıkışık düzeni terk edilmiştir.
+Arayüz, `sahibinden.com` ve `arabam.com` sadeliğinde **gerçek bir ikinci el araç platformu** düzenine göredir: açık gri-mavi zemin, beyaz kartlar, koyu lacivert metin, kehribar vurgu ve tek font. Sıcak kâğıt/krem tema, serif başlık ve plaka rozeti dönemi kapanmıştır.
 
-- **Yasaklar (zevksiz bulunduğu için):** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, gradyan metin, dekoratif emoji, blob/orb, ortalanmış hero, varsayılan Inter/Roboto/Poppins.
-- **Serbest bırakılanlar:** Gölge, yumuşak köşe yarıçapı ve rengin sayfaya yaygın kullanımı. İlk sürümdeki "en fazla 4px yarıçap, kart gölgesi yok" kısıtı kaldırılmıştır.
-- **Tipografi:** Başlıklar için Fraunces Variable, arayüz metni için IBM Plex Sans, plaka/rakam vurguları için IBM Plex Mono. Gövde metni 17px, satır aralığı 1,62; ekran başlığı 64px (mobilde 40px). **Tüm sayısal veriler** (fiyat, km, yüzde, SHAP katkısı) `tabular-nums` ve tr-TR biçiminde. Üç font da kendi paketinden (latin + latin-ext) yüklenir; Türkçe karakterler tam.
-- **Renk:** Sıcak kâğıt zemin `#F7F2EA`, paneller `#FFFFFF`, metin `#14130F`. Marka turuncusu iki role ayrılmıştır: `--brand` `#D9600F` vurgu ve büyük metin için, `--brand-strong` `#B85009` düğme dolgusu için (beyaz metinle 5,0:1). Fırsat/avantaj için `#1C6B46`, pahalı/negatif için `#A6382A`.
-- **Yerleşim:** Sayfa akışı — giriş bölümü (*hero*) → tam genişlikte değerleme raporu → ilan oluşturma → fırsat kartları ızgarası. İlk sürümün "solda form / sağda rapor" bölünmüş ekranı bırakılmıştır: hero'daki geniş kart dört kolonlu formu taşır, rapor altında tam genişlikte açılır. Fırsatlar eşit olmayan, `auto-fill` kart ızgarasındadır.
-- **Yüzey:** Köşe yarıçapları 6 / 10 / 16 / 24px ve hap (999px); düğmeler hap biçimlidir. Gölge dört kademeli (`--shadow-xs` … `--shadow-lg`), birincil düğmede marka tonlu `--shadow-brand`. Kartlar hover'da 2px yükselir.
-- **İkonografi:** Dekoratif ikon yok; araç kimliği plaka benzeri rozetlerle kurulur.
+- **Yasaklar:** Gradyan (metin veya zemin), neon parlama, dekoratif emoji, ağır gölge, mor/indigo.
+- **Tipografi (tek aile):** Uygulamanın tamamı — başlıklar, gövde, tablolar, düğmeler — **Inter** ile dizilir. Fraunces, IBM Plex Sans ve plaka rozeti kaldırılmıştır; `--font-display` ve `--font-body` aynı yığını gösterir. IBM Plex Mono yalnızca sayısal hizalama gerektirmeyen yerlerde kullanılmaz; fiyat/km/yıl değerleri `tabular-nums` ve tr-TR biçimindedir. Inter `@fontsource-variable/inter` paketinden yüklenir; latin-ext alt kümesi Türkçe karakterleri (ğ, ş, ı, İ, ö, ü, ç) kapsar.
+- **Renk:** Zemin `#F8FAFC`, kartlar `#FFFFFF`, metin `#0F172A`, kehribar vurgu `#D97706`. Kehribar iki role ayrılmıştır: `--brand` `#D97706` çizgi/odak halkası için, `--brand-strong` `#B45309` düğme dolgusu için (beyaz metinle 5,0:1). Piyasa altı fırsatlar mat zümrüt `#1C6B46`, piyasa üstü fiyatlar kiremit `#A6382A` ile işaretlenir.
+- **Yerleşim (çoklu sayfa):** İşlevler alt alta yığılmaz; her biri kendi görünümünde açılır — `vitrin` (varsayılan), `degerle`, `ilan-ver`, `kaydedilenler`, `karsilastir`. Vitrinde solda sabit ~240px marka menüsü (ilan sayılarıyla) ve fırsat filtresi, sağda ilan ızgarası durur. Değerleme ve ilan verme sayfalarında solda form, sağda rapor/koç bulunur; değerleme raporu üç sekmelidir (SHAP / senaryo / emsaller).
+- **Yüzey:** Köşe yarıçapları 4 / 8 / 12 / 16px; hap biçimli yuvarlaklık yalnızca etiketlerde. Gölge hafif ve nötr (`--shadow-xs` … `--shadow-lg`); ağır gölge yok.
+- **Araç görselleri:** Kartlarda gerçek araç fotoğrafı kullanılır. `frontend/src/utils/carImages.ts` marka+model eşleştirmesi yapar; eşleşmeyen modellerde kasa tipine (sedan / hatchback / SUV) uygun yedek görsele, o da yoksa genel yedeğe düşer. `onError` ikinci güvencedir; arayüzde kırık görsel oluşmaz. Görseller `frontend/public/cars/` altındadır.
+- **Favicon:** `frontend/public/favicon.svg` — kehribar yuvarlatılmış kare üzerinde beyaz "D".
+- **Alt bilgi:** Kurumsal / Hizmetler / Yardım sütunları ve telif satırı.
 
 > **Erişilebilirlik tabanı (vazgeçilmez):** Gövde metni 4,5:1, form denetimi sınırları 3:1 (WCAG 1.4.11), görünür klavye odak halkaları, `prefers-reduced-motion` desteği, en az 24px dokunma hedefi, mobilde yatay kaydırma yok, her alanda `<label>`.
 
-Belirteçler `frontend/src/theme.css` içinde tanımlıdır; bileşenlerde sabit renk veya ölçü kullanılmaz. Dekoratif ayırıcı (`--line-strong`) ile form denetimi sınırı (`--control-line`) ayrı belirteçlerdir; ikincisi zemin üzerinde 3,2:1 kontrast sağlar.
+Belirteçler `frontend/src/theme.css` içinde tanımlıdır; bileşenlerde sabit renk veya ölçü kullanılmaz. Dekoratif ayırıcı (`--line-strong`) ile form denetimi sınırı (`--control-line` `#7D8DA3`) ayrı belirteçlerdir; ikincisi zeminde 3,2:1, beyazda 3,4:1 kontrast sağlar.
 
 ---
 
@@ -916,14 +917,17 @@ Farklı bir API adresi kullanılacaksa `VITE_API_BASE_URL` verilebilir; verilmez
 
 ### 17.2 Ekran akışı
 
-| Bölüm | Ne yapar | Giriş gerekir mi |
+Her ana işlev kendi görünümünde açılır; aynı ekranda hem değerleme, hem ilan verme, hem vitrin görünmez. Üst çubuktan geçilir.
+
+| Görünüm | Ne yapar | Giriş gerekir mi |
 |---|---|---|
-| Giriş bölümü | Başlık, ürünü anlatan üç ölçüm (202.282 ilan, %80 aralık, 0,97 R²) ve dört kolonlu değerleme formu | Hayır |
-| Değerleme raporu | Tam genişlikte tahmin + %80 aralık; altta what-if simülatörü, emsal tablosu ve SHAP faktörleri | Hayır |
-| İlan oluştur | Canlı fiyat koçu (`/listings/preview-price`); kaydetme ve fırsat etiketi | Yayınlamak için evet |
-| Günün Fırsat Araçları | `deals_only=true`; "Neden ucuz?" ile fiyat farkı, ₺ avantajı ve SHAP etkenleri | Hayır (kaydetmek için evet) |
-| Kaydettiklerim | Üyenin favori ilanları, kayıt kaldırma | Evet |
-| Karşılaştırma | 2–3 ilanı yan yana; en avantajlı ve en düşük fiyatlı işaretlenir | Hayır |
+| **İlan vitrini** (varsayılan) | Solda marka menüsü (ilan sayılarıyla) + fırsat filtresi + yıl/fiyat filtresi; sağda ilan ızgarası. Üst çubuktaki arama bu listeyi anlık süzer | Hayır |
+| **Araç Değerle** | Solda boş form, sağda yalnızca kısa yönlendirme. "Fiyatı Hesapla"ya basılınca aynı sütunda araç fotoğrafı + tahmin + %80 aralık ve üç sekme açılır: Fiyat Etkenleri (SHAP) / Senaryo (What-If) / Benzer Emsaller | Hayır |
+| **İlan Ver** | Solda araç formu + fotoğraf bağlantısı + istenen fiyat. Sağdaki canlı fiyat koçu **yalnızca istenen fiyat girildiğinde** belirir | Yayınlamak için evet |
+| **Kaydettiklerim** | Üyenin favori ilanları, kayıt kaldırma | Evet |
+| **Karşılaştırma** | 2–3 ilan yan yana; en avantajlı ve en düşük fiyatlı işaretlenir | Hayır |
+
+İlanda `Neden ucuz?` (fırsat ilanlarında) veya `Fiyat analizi` sağdan çekmece açar: model tahmini, TL/% farkı, SHAP etkenleri ve emsal ortancası. Her ilanda `Kaydet` ve `Karşılaştır` vardır; 2–3 seçim sayfanın altındaki şeritte birikir.
 
 Giriş gerektiren bir eylem ziyaretçi tarafından tetiklenirse giriş paneli açılır ve **işlem bekletilir**: giriş bitince kaldığı yerden çalışır, kullanıcı girdiği bilgileri kaybetmez.
 
@@ -939,18 +943,23 @@ Giriş gerektiren bir eylem ziyaretçi tarafından tetiklenirse giriş paneli a�
 
 ```
 frontend/
-  index.html          # favicon (public/favicon.png) ve kök bağlantı
+  index.html          # favicon.svg ve kök bağlantı
   vite.config.ts      # /api → :8000 proxy
+  public/
+    favicon.svg       # kehribar kare + beyaz "D"
+    cars/             # marka/model fotoğrafları (28 görsel, Wikimedia Commons)
   src/
     theme.css         # tüm tasarım belirteçleri (renk, tipografi, aralık, yarıçap, hareket)
     styles/           # app.css, forms.css, report.css, tables.css, feedback.css
     api/              # client.ts (fetch, JWT, hata çevirisi), endpoints.ts, types.ts
     state/session.tsx # oturum bağlamı
     lib/              # tr-TR biçimlendirme, form ↔ API dönüşümü
+    utils/carImages.ts# marka/model → fotoğraf eşleştirmesi + kasa tipi yedeği
     data/catalogue.ts # veri setindeki gerçek marka/model listesi (44 marka, 553 üst model)
-    components/       # Header, Hero, VehicleForm, ValuationScreen, ReportPanel,
-                      # WhatIfSimulator, ListingForm, DealsBoard, SavedPanel,
-                      # CompareScreen, CompareTray, AuthPanel, ui
+    components/       # Header, Footer, Showcase, ListingCard, ReasonDrawer,
+                      # ValuationPage, CreateListingPage, SavedPage, CompareScreen,
+                      # CompareTray, VehicleForm, ReportPanel, WhatIfSimulator,
+                      # AuthPanel, ui
     App.tsx, main.tsx
 ```
 
@@ -963,9 +972,9 @@ frontend/
 
 ### 17.6 Doğrulama
 
-`npx tsc -p tsconfig.app.json --noEmit` tip hatası vermez; `npm run build` başarılıdır. Arayüz gerçek tarayıcıda uçtan uca denenmiştir: `/predict`, `/explain`, `/comparables`, `/listings/preview-price`, `/listings`, `/listings/{id}`, `/listings/compare`, `/auth/login`, `/auth/me`, `/saved-listings` uç noktalarının tamamı 200 döner.
+`npx tsc -p tsconfig.app.json --noEmit` tip hatası vermez; `npm run build` başarılıdır. Arayüz gerçek tarayıcıda uçtan uca denenmiştir: vitrin listeleme, arama, marka ve fırsat filtreleri, değerleme (tahmin + üç sekme), çekmece, giriş paneli, kaydetme, Kaydettiklerim, karşılaştırma ve ilan yayınlama akışlarının tamamı çalışır; konsolda hata yoktur.
 
-Yeniden tasarım 1440, 1024 ve 390 px genişliklerde tarayıcıda ölçülmüştür: üçünde de `scrollWidth === clientWidth` (yatay taşma yok), konsol ve sayfa hatası yok, 24px'ten küçük dokunma hedefi yok. Rapor iki kolonu (593 + 565 px) 1080 px altında tek kolona iner; fırsat ızgarası 3 → 2 → 1 karta düşer; hero başlığı 64 → 40 px ölçeklenir.
+Düzen 1440, 1024 ve 390 px genişliklerde ölçülmüştür: üçünde de `scrollWidth === clientWidth` (yatay taşma yok), 24px'ten küçük dokunma hedefi yok, ilan kartlarındaki fotoğrafların tamamı yüklenir (kırık görsel yok). Marka menüsü 1080 px altında yatay çipe dönüşür; ilan ızgarası 3 → 2 → 1 karta düşer.
 
 ---
 

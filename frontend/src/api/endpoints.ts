@@ -87,6 +87,7 @@ export const listingsApi = {
       asking_price: number
       title?: string | null
       description?: string | null
+      photo_url?: string | null
     },
   ) => request<ListingWithMeta>('/listings', { method: 'POST', body, auth: true }),
 

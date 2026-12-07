@@ -1,7 +1,7 @@
 // Yazı tipleri kendi paketlerinden gelir: harici CDN yok, çevrimdışı da
 // çalışır. Yalnızca gerekli ağırlıklar ve latin/latin-ext alt kümeleri
 // yüklenir; latin-ext Türkçe karakterleri (ğ, ş, ı, İ, ç, ö, ü) kapsar.
-import '@fontsource-variable/fraunces/wght.css'
+import '@fontsource-variable/inter/wght.css'
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-ext-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'

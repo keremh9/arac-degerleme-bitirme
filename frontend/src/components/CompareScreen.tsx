@@ -10,7 +10,7 @@ import { ApiError, isAbortError } from '../api/client'
 import { listingsApi } from '../api/endpoints'
 import type { CompareResponse, ListingWithMeta } from '../api/types'
 import { formatKm, formatPrice, formatSignedPercent, formatYear } from '../lib/format'
-import { ErrorState, SectionHead, SkeletonRows } from './ui'
+import { ErrorState, SkeletonRows } from './ui'
 
 export interface CompareScreenProps {
   selected: ListingWithMeta[]
@@ -57,28 +57,29 @@ export function CompareScreen({ selected, onRemove, onClear, onNeedMore }: Compa
   }, [run])
 
   return (
-    <section className="section" aria-labelledby="compare-title">
-      <SectionHead
-        id="compare-title"
-        title="İlan karşılaştırması"
-        note="En fazla üç ilan. Fiyat, model tahmini ve fiyatı çeken faktörler yan yana."
-        actions={
-          <button type="button" className="btn btn-sm" onClick={onClear}>
-            Seçimi temizle
-          </button>
-        }
-      />
+    <div className="shell">
+      <div className="page-head page-head--row">
+        <div>
+          <h1 id="compare-title">İlan karşılaştırması</h1>
+          <p className="page-note">
+            En fazla üç ilan. Fiyat, model tahmini ve fiyatı çeken faktörler yan yana.
+          </p>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={onClear}>
+          Seçimi temizle
+        </button>
+      </div>
 
       {selected.length < 2 ? (
         <div className="state">
           <p className="state-title">Karşılaştırma için en az iki ilan seçin</p>
           <p className="state-text">
-            Fırsat panosundaki “Karşılaştır” düğmesiyle ilan ekleyin; seçimler sayfanın altındaki
-            şeritte birikir.
+            Vitrindeki ilan kartlarında “Karşılaştır” düğmesiyle ilan ekleyin; seçimler
+            sayfanın altındaki şeritte birikir.
           </p>
           <div className="state-action">
             <button type="button" className="btn btn-sm" onClick={onNeedMore}>
-              Fırsatlara dön
+              Vitrine dön
             </button>
           </div>
         </div>
@@ -174,6 +175,6 @@ export function CompareScreen({ selected, onRemove, onClear, onNeedMore }: Compa
           </div>
         </>
       ) : null}
-    </section>
+    </div>
   )
 }
