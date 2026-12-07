@@ -1,0 +1,281 @@
+
+/* ===========================================================================
+   5. Rapor paneli: tahmin, güven aralığı, SHAP faktörleri
+   =========================================================================== */
+
+.report {
+  background: var(--panel);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.report-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-bottom: var(--border-hairline) solid var(--line);
+}
+
+.report-vehicle {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.report-meta {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.report-body {
+  padding: var(--space-5);
+}
+
+/* Nokta tahmini: ekranın en büyük sayısı. */
+.estimate {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.estimate-value {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  /* Panelin soluna yaslanır; tablo hücresi hizası yerine kendi hizasını taşır. */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.estimate-label {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+/* Aralık şeridi: alt–tahmin–üst aynı ölçekte. */
+.band {
+  margin-top: var(--space-4);
+}
+
+.band-track {
+  position: relative;
+  height: var(--bar-height);
+  background: var(--panel-sunken);
+  border-radius: var(--radius-sm);
+  border: var(--border-hairline) solid var(--line);
+}
+
+.band-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--amber-wash);
+  border-left: var(--border-strong) solid var(--amber);
+  border-right: var(--border-strong) solid var(--amber);
+}
+
+.band-marker {
+  position: absolute;
+  top: calc(var(--space-1) * -1);
+  bottom: calc(var(--space-1) * -1);
+  width: var(--border-strong);
+  background: var(--ink);
+  transform: translateX(-50%);
+}
+
+.band-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.band-caption {
+  margin-top: var(--space-2);
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+}
+
+/* Notlar (aralık daraltıldı, alt sınır sabitlendi vb.) */
+.notes {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  background: var(--panel-sunken);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.notes li + li {
+  margin-top: var(--space-1);
+}
+
+.notes strong {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+/* --- Bölüm başlığı (panel içi) ------------------------------------------ */
+.panel-section {
+  border-top: var(--border-hairline) solid var(--line);
+  padding: var(--space-5);
+}
+
+.panel-section > h3 {
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: var(--space-3);
+}
+
+.panel-lead {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  max-width: 70ch;
+}
+
+.panel-lead + * {
+  margin-top: var(--space-4);
+}
+
+/* --- SHAP faktör listesi ------------------------------------------------- */
+.factors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.factor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 34%) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--table-row-height);
+  padding-block: var(--space-1);
+}
+
+.factor-name {
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.factor-value {
+  display: block;
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Katkı çubuğu: sıfır çizgisinden sola/sağa uzanan ince çubuk. */
+.factor-bar {
+  position: relative;
+  height: var(--bar-height);
+  background: transparent;
+}
+
+.factor-bar::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(var(--space-1) * -1);
+  bottom: calc(var(--space-1) * -1);
+  width: var(--border-hairline);
+  background: var(--line-strong);
+}
+
+.factor-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-sm);
+}
+
+.factor-fill[data-direction='up'] {
+  left: 50%;
+  background: var(--deal);
+}
+
+.factor-fill[data-direction='down'] {
+  right: 50%;
+  background: var(--over);
+}
+
+.factor-amount {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  min-width: 8ch;
+}
+
+.factor-amount[data-direction='up'] {
+  color: var(--deal);
+}
+
+.factor-amount[data-direction='down'] {
+  color: var(--over);
+}
+
+.factor-amount[data-direction='flat'] {
+  color: var(--ink-faint);
+}
+
+/* --- What-if ------------------------------------------------------------ */
+.whatif-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.whatif-result {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-hairline) solid var(--line);
+  border-left: var(--border-strong) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.whatif-result[data-direction='down'] {
+  border-left-color: var(--over);
+  background: var(--over-wash);
+}
+
+.whatif-result[data-direction='up'] {
+  border-left-color: var(--deal);
+  background: var(--deal-wash);
+}
+
+.whatif-delta {
+  font-size: var(--text-lg);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.whatif-summary {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}

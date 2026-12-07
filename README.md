@@ -24,8 +24,9 @@
 14. [Açıklanabilirlik, Belirsizlik ve Optimizasyon (Faz 2.3)](#14-açıklanabilirlik-belirsizlik-ve-optimizasyon-faz-23)
 15. [Model Sürümleri: v1 ve v2 Karşılaştırması](#15-model-sürümleri-v1-ve-v2-karşılaştırması)
 16. [Backend Servisi (Faz 3)](#16-backend-servisi-faz-3)
-17. [Yol Haritası](#17-yol-haritası)
-18. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
+17. [Web Arayüzü (Faz 4)](#17-web-arayüzü-faz-4)
+18. [Yol Haritası](#18-yol-haritası)
+19. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
 
 ---
 
@@ -541,13 +542,16 @@ Seçilen model: LightGBM
 
 Arayüz, "yapay zekâ üretimi şablon" görünümünden uzak; gerçek bir otomotiv veri analitiği ve ekspertiz yazılımı gibi **sade, mat, keskin hatlı ve veri odaklı** olacaktır. Öne çıkan kurallar:
 
-- **Yasaklar:** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, varsayılan Inter/Roboto, emoji, kopyala-yapıştır 3 sütunlu kart ızgaraları, gereksiz hero banner'lar.
-- **Tipografi:** Başlık/arayüz için Plus Jakarta Sans veya Geist; **tüm sayısal veriler** (fiyat, km, RMSE, SHAP) için JetBrains Mono (`tabular-nums`).
-- **Renk:** Zemin `#F8F9FA`, paneller `#FFFFFF` + 1px `#E2E8F0` çerçeve, tipografi `#0F172A`. Tek otoriter vurgu (Derin Kobalt `#1D4ED8` veya Yarış Yeşili `#065F46`). Pozitif SHAP etkisi zümrüt `#059669`, negatif kiremit kırmızısı `#DC2626`.
-- **Yerleşim:** Bölünmüş çalışma alanı (*split workspace*) — solda kompakt teknik spesifikasyon formu; sağda değerleme bandı (Alt – Tahmin – Üst), emsal ilan tablosu ve yatay SHAP şelale grafiği.
-- **İkonografi:** Yalnızca ince çizgili `lucide-react`.
+- **Yasaklar:** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, ağır gölgeler, dekoratif emoji, ortalanmış hero, iki düğmeli hero, gradyan metin, blob/orb, daire içine alınmış ikonlar, her satırda ikon, varsayılan Inter/Roboto/Poppins.
+- **Tipografi:** Başlıklar için Fraunces, arayüz metni için IBM Plex Sans; **tüm sayısal veriler** (fiyat, km, yüzde, SHAP katkısı) `tabular-nums` ve tr-TR biçiminde. Üç font da kendi paketinden (latin + latin-ext) yüklenir; Türkçe karakterler tam.
+- **Renk:** Zemin `#F8FAFC`, paneller `#FFFFFF` + 1px `#E2E5E9` çerçeve, tipografi `#0F172A`. Turuncu `#D97706` yalnızca birincil eylem, logo ve odak halkası için (ekran başına en fazla 2–3 öğe). Fırsat/avantaj için mat yeşil `#1F6F4E`, pahalı/negatif için kiremit `#A6402F`.
+- **Yerleşim:** Bölünmüş çalışma alanı (*split workspace*) — solda kompakt teknik spesifikasyon formu; sağda değerleme bandı (Alt – Tahmin – Üst), emsal ilan tablosu ve SHAP katkı çubukları. 12 sütunlu ızgara; simetrik üç eşit kart yok.
+- **Yüzey:** En büyük köşe yarıçapı 4px, hap biçimli yuvarlaklık yalnızca logoda. Kart gölgesi yok; gölge yalnızca açılır panel ve diyalogda.
+- **İkonografi:** İkon yok; kimlik plaka benzeri rozetler ve ince çizgilerle kurulur.
 
-> **Erişilebilirlik tabanı (vazgeçilmez):** 4,5:1 kontrast, görünür klavye odak halkaları, `prefers-reduced-motion` desteği, mobilde yatay kaydırma yok.
+> **Erişilebilirlik tabanı (vazgeçilmez):** 4,5:1 kontrast, görünür klavye odak halkaları, `prefers-reduced-motion` desteği, mobilde yatay kaydırma yok, her alanda `<label>`.
+
+Bütün belirteçler `frontend/src/theme.css` içinde tanımlıdır; bileşenlerde sabit renk veya ölçü kullanılmaz.
 
 ---
 
@@ -881,7 +885,86 @@ Tüm ayarlar ortam değişkeni veya `.env` ile verilir (`backend/config.py`):
 
 ---
 
-## 17. Yol Haritası
+## 17. Web Arayüzü (Faz 4)
+
+`frontend/` altında React 18 + TypeScript + Vite uygulaması, Faz 3 servisine bağlanır.
+
+### 17.1 Çalıştırma
+
+İki terminal gerekir: biri API, diğeri arayüz için.
+
+```bash
+# Terminal 1 — Faz 3 servisi
+python -m uvicorn backend.main:app --port 8000
+
+# Terminal 2 — arayüz
+cd frontend
+npm install
+npm run dev          # http://localhost:5173
+```
+
+Vite geliştirme sunucusu `/api` önekli istekleri `http://localhost:8000` adresine yönlendirir (`vite.config.ts`). Üretim derlemesi için:
+
+```bash
+cd frontend
+npm run build        # dist/ üretir; önce tsc ile tip denetimi yapar
+npm run preview      # derlenmiş sürümü yerel olarak sunar
+```
+
+Farklı bir API adresi kullanılacaksa `VITE_API_BASE_URL` verilebilir; verilmezse göreli `/api` kullanılır.
+
+### 17.2 Ekran akışı
+
+| Bölüm | Ne yapar | Giriş gerekir mi |
+|---|---|---|
+| Değerleme | Solda araç formu, sağda tahmin + %80 aralık + SHAP faktörleri + what-if simülatörü + emsal tablosu | Hayır |
+| İlan oluştur | Canlı fiyat koçu (`/listings/preview-price`); kaydetme ve fırsat etiketi | Yayınlamak için evet |
+| Günün Fırsat Araçları | `deals_only=true`; "Neden ucuz?" ile fiyat farkı, ₺ avantajı ve SHAP etkenleri | Hayır (kaydetmek için evet) |
+| Kaydettiklerim | Üyenin favori ilanları, kayıt kaldırma | Evet |
+| Karşılaştırma | 2–3 ilanı yan yana; en avantajlı ve en düşük fiyatlı işaretlenir | Hayır |
+
+Giriş gerektiren bir eylem ziyaretçi tarafından tetiklenirse giriş paneli açılır ve **işlem bekletilir**: giriş bitince kaldığı yerden çalışır, kullanıcı girdiği bilgileri kaybetmez.
+
+### 17.3 Kimlik doğrulama
+
+- E-posta/şifre ile kayıt ve giriş (`/auth/register`, `/auth/login`); parola sunucuda PBKDF2 ile hashlenir, tarayıcıya yalnızca JWT döner.
+- JWT `localStorage`'da tutulur ve isteklerde `Authorization: Bearer <token>` olarak gönderilir. Depolama kapalıysa (gizli pencere) oturum yalnızca bellekte yaşar ve uygulama ziyaretçi olarak çalışmaya devam eder.
+- **Demo hesabı:** `demo@example.com` / `demo12345` — giriş panelindeki "Demo hesabıyla gir" düğmesi tek tıkla oturum açar.
+- **Google girişi:** `VITE_GOOGLE_CLIENT_ID` tanımlıysa gerçek Google Identity akışı kullanılır; tanımlı değilse geliştirme belirteci (`demo:<eposta>`) sunucuya gönderilir. Sunucu tarafında `ALLOW_GOOGLE_DEMO` kapalıysa bu yol reddedilir.
+- E-posta veya telefon doğrulama adımı yoktur.
+
+### 17.4 Dosya düzeni
+
+```
+frontend/
+  index.html          # favicon (public/favicon.png) ve kök bağlantı
+  vite.config.ts      # /api → :8000 proxy
+  src/
+    theme.css         # tüm tasarım belirteçleri (renk, tipografi, aralık, yarıçap, hareket)
+    styles/           # app.css, forms.css, report.css, tables.css, feedback.css
+    api/              # client.ts (fetch, JWT, hata çevirisi), endpoints.ts, types.ts
+    state/session.tsx # oturum bağlamı
+    lib/              # tr-TR biçimlendirme, form ↔ API dönüşümü
+    data/catalogue.ts # veri setindeki gerçek marka/model listesi (44 marka, 553 üst model)
+    components/       # Header, VehicleForm, ReportPanel, WhatIfSimulator,
+                      # ListingForm, DealsBoard, SavedPanel, CompareScreen, AuthPanel
+    App.tsx, main.tsx
+```
+
+### 17.5 Arayüz durumları
+
+- **Yükleniyor:** dönen çark yerine iskelet satırlar.
+- **Boş durum:** tek cümle + tek eylem.
+- **Hata:** ne olduğu ve ne yapılması gerektiği yazılır (örn. "Sunucuya ulaşılamadı. Arka ucun http://localhost:8000 adresinde çalıştığını kontrol edin.").
+- **Form doğrulama:** hatalı alan `aria-invalid` ile işaretlenir; mesaj alan adını söyler.
+
+### 17.6 Doğrulama
+
+`npx tsc -p tsconfig.app.json --noEmit` tip hatası vermez; `npm run build` başarılıdır. Arayüz gerçek tarayıcıda uçtan uca denenmiştir: `/predict`, `/explain`, `/comparables`, `/listings/preview-price`, `/listings`, `/listings/{id}`, `/listings/compare`, `/auth/login`, `/auth/me`, `/saved-listings` uç noktalarının tamamı 200 döner; konsolda hata yoktur; 1440 px ve 390 px genişlikte yatay taşma yoktur.
+
+---
+
+## 18. Yol Haritası
 
 | Faz | Kapsam | Durum |
 |---|---|---|
@@ -890,12 +973,27 @@ Tüm ayarlar ortam değişkeni veya `.env` ile verilir (`backend/config.py`):
 | **2.2** | `ml/data_adapter.py`, gerçek veride iş kuralları ve LightGBM modeli (`models/`) | **Tamamlandı** |
 | **2.3** | SHAP açıklama modülü, güven aralığı (konformal), hiperparametre optimizasyonu ve v1/v2 karşılaştırması | **Tamamlandı** |
 | **3** | FastAPI servisi, SQLite katmanı, kimlik doğrulama (JWT + Google), değerleme/what-if/emsal/ilan/favori uç noktaları, API testleri | **Tamamlandı** |
-| 4 | React arayüzü (Vite), split workspace, SHAP şelale grafiği, emsal tablosu | Planlandı |
+| **4** | React + Vite arayüzü: split workspace, değerleme raporu, ilan oluşturma ve fiyat koçu, fırsat panosu, kaydedilenler, kıyaslama | **Tamamlandı** |
 | 5 | Docker, dağıtım, tez dokümantasyonu | Planlandı |
 
 ---
 
 ## Geliştirme Günlüğü (Changelog)
+
+### 16 Kasım 2026 — Faz 4: React + Vite Arayüzü Tamamlandı
+
+Faz 3 servisine bağlanan arayüz `frontend/` altında kuruldu.
+
+**Eklenen parçalar**
+
+| Alan | Dosya |
+|---|---|
+| Tasarım belirteçleri | `src/theme.css` + `src/styles/*.css` |
+| API katmanı | `src/api/client.ts`, `endpoints.ts`, `types.ts` |
+| Oturum | `src/state/session.tsx` |
+| Bileşenler | `Header`, `VehicleForm`, `ReportPanel`, `WhatIfSimulator`, `ListingForm`, `DealsBoard`, `SavedPanel`, `CompareScreen`, `CompareTray`, `AuthPanel` |
+
+**Doğrulama:** `tsc --noEmit` temiz, `npm run build` başarılı; gerçek tarayıcıda tüm uç noktalar 200, konsolda hata yok, 1440/390 px'te yatay taşma yok, tasarım kuralı denetimi (yasak font/gölge/gradyan, turuncu sayısı, tabular hizalama) geçti.
 
 ### 13 Kasım 2026, Saat 17:30 — Faz 3: FastAPI Servisi ve SQLite Katmanı Tamamlandı
 
@@ -1210,4 +1308,18 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 ---
 
-*Son güncelleme: 13 Kasım 2026, 17:30 — Faz 3 tamamlandı (FastAPI servisi, SQLite, kimlik doğrulama, ilan ve fırsat uç noktaları).*
+*Son güncelleme: 13 Kasım 2026, 17:30 — Faz 3 tamamlandı (FastAPI servisi, SQLite, kimlik doğrulama, ilan ve fırsat uç noktaları).*## 18. Yol Haritası
+
+| Faz | Kapsam | Durum |
+|---|---|---|
+| **1** | Proje iskeleti, sentetik veri, sızıntısız pipeline, baseline modeller, README | **Tamamlandı** |
+| **2.1** | TÜBİTAK 2209-A gerçek veri seti entegrasyonu ve EDA | **Tamamlandı** |
+| **2.2** | `ml/data_adapter.py`, gerçek veride iş kuralları ve LightGBM modeli (`models/`) | **Tamamlandı** |
+| **2.3** | SHAP açıklama modülü, güven aralığı (konformal), hiperparametre optimizasyonu ve v1/v2 karşılaştırması | **Tamamlandı** |
+| **3** | FastAPI servisi, SQLite katmanı, kimlik doğrulama (JWT + Google), değerleme/what-if/emsal/ilan/favori uç noktaları, API testleri | **Tamamlandı** |
+| **4** | React + Vite arayüzü: split workspace, değerleme raporu, ilan oluşturma ve fiyat koçu, fırsat panosu, kaydedilenler, kıyaslama | **Tamamlandı** |
+| 5 | Docker, dağıtım, tez dokümantasyonu | Planlandı |
+
+---
+
+

@@ -80,3 +80,6 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# TypeScript derleme bilgisi
+*.tsbuildinfo

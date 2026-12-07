@@ -1,0 +1,261 @@
+/* ===========================================================================
+   Araç Değer — tasarım belirteçleri
+   ---------------------------------------------------------------------------
+   Bütün renk, tipografi, aralık, köşe yarıçapı ve hareket değerleri burada
+   tanımlanır. Bileşenler yalnızca bu belirteçleri kullanır; hiçbir bileşende
+   sabit renk veya sabit ölçü yazılmaz.
+
+   Kurallar:
+   - Yüzeyler düz; kart gölgesi yok. Gölge yalnızca açılır panel ve diyalogda.
+   - En büyük köşe yarıçapı 4px. Yuvarlak (hap) biçim yalnızca logoda.
+   - Turuncu (amber) yalnızca birincil eylem, logo ve odak halkası için.
+   - Sayısal her değer `font-variant-numeric: tabular-nums` ile dizilir.
+   - Hareket yalnızca opaklık ve konum; 150–200 ms; hareket azaltma destekli.
+   =========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* --- Zemin ve yüzeyler ------------------------------------------------ */
+  --ground: #f8fafc;
+  --panel: #ffffff;
+  --panel-sunken: #f2f5f8;
+  --panel-hover: #f7f9fb;
+  --line: #e2e5e9;
+  --line-strong: #ccd3db;
+
+  /* --- Metin ------------------------------------------------------------ */
+  --ink: #0f172a;
+  --ink-soft: #1e293b;
+  --ink-muted: #5a6474;
+  /* Küçük metin için WCAG AA: panelde 5,2; gömük yüzeyde 4,8. */
+  --ink-faint: #646d7a;
+  --ink-inverse: #ffffff;
+
+  /* --- Vurgu: birincil eylem + logo + odak halkası ---------------------- */
+  --amber: #d97706;
+  --amber-strong: #b45309;
+  --amber-wash: #fdf4e7;
+  --on-amber: #0f172a; /* turuncu üzerinde lacivert: 5.6:1 */
+
+  /* --- Durum: fırsat (yeşil) ve pahalı (kiremit) ------------------------ */
+  --deal: #1f6f4e;
+  --deal-wash: #edf5f0;
+  --deal-line: #c3ddcf;
+  --over: #a6402f;
+  --over-wash: #fbf0ed;
+  --over-line: #eed3cc;
+  --neutral-wash: #eef1f5;
+
+  /* --- Tipografi -------------------------------------------------------- */
+  --font-display: 'Fraunces Variable', 'Fraunces', 'Source Serif 4', 'Newsreader', Georgia, serif;
+  --font-body: 'IBM Plex Sans', 'Public Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-2xs: 0.6875rem; /* 11px */
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-base: 0.9375rem; /* 15px */
+  --text-md: 1.0625rem; /* 17px */
+  --text-lg: 1.25rem; /* 20px */
+  --text-xl: 1.5rem; /* 24px */
+  --text-2xl: 1.875rem; /* 30px */
+  --text-3xl: 2.375rem; /* 38px */
+
+  --leading-tight: 1.12;
+  --leading-snug: 1.32;
+  --leading-normal: 1.55;
+
+  --tracking-caps: 0.07em;
+  --tracking-tight: -0.011em;
+
+  /* --- Aralık ------------------------------------------------------------ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+  --space-10: 72px;
+  --space-11: 96px;
+
+  /* --- Köşe yarıçapı: en fazla 4px -------------------------------------- */
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  /* --- Çizgi kalınlığı --------------------------------------------------- */
+  --border-hairline: 1px;
+  --border-strong: 2px;
+
+  /* --- Gölge: yalnızca açılır panel ve diyalog --------------------------- */
+  --shadow-overlay: 0 12px 28px rgba(15, 23, 42, 0.16);
+
+  /* --- Hareket ----------------------------------------------------------- */
+  --duration-fast: 150ms;
+  --duration-base: 190ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* --- Yerleşim ---------------------------------------------------------- */
+  --page-max: 1240px;
+  --page-gutter: var(--space-6);
+  --header-height: 64px;
+  --control-height: 38px;
+  --control-height-sm: 30px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* --- Bileşen ölçüleri -------------------------------------------------- */
+  --logo-height: 34px;
+  --logo-padding-block: 18px; /* logo yüksekliğinin en az yarısı */
+  --icon-sm: 14px;
+  --icon-md: 18px;
+  --caret-size: 5px;
+  --bar-height: 6px;
+  --plate-height: 30px;
+  --plate-blue: #1d4ed8;
+  --dialog-width: 460px;
+  --tray-height: 64px;
+  --table-row-height: 44px;
+  --board-badge-column: 92px;
+  --overlay: rgba(15, 23, 42, 0.42);
+  --skeleton-duration: 1400ms;
+}
+
+/* ===========================================================================
+   Temel (reset + gövde tipografisi)
+   =========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  font-family: var(--font-body);
+  background: var(--ground);
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink);
+}
+
+p {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+img,
+svg {
+  display: block;
+}
+
+/* Odak halkası: klavyeyle gezen kullanıcı için her yerde görünür. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--focus-width) solid var(--amber);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-sm);
+}
+
+/* Fareyle tıklamada halka çıkmasın; klavyede çıksın. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ===========================================================================
+   Yardımcı sınıflar
+   =========================================================================== */
+
+/* Sayısal hizalama: fiyat, yüzde, kilometre, yıl — hepsi tabular. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Fiyatlar sağa yaslanır ve tabular dizilir (tr-TR biçimi JS'te üretilir). */
+.price {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Küçük, aralıklı bölüm etiketi. */
+.eyebrow {
+  font-family: var(--font-body);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ===========================================================================
+   Hareket azaltma
+   =========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
