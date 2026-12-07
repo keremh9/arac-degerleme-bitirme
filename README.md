@@ -540,18 +540,19 @@ Seçilen model: LightGBM
 
 ## 12. Tasarım İlkeleri (Frontend)
 
-Arayüz, "yapay zekâ üretimi şablon" görünümünden uzak; gerçek bir otomotiv veri analitiği ve ekspertiz yazılımı gibi **sade, mat, keskin hatlı ve veri odaklı** olacaktır. Öne çıkan kurallar:
+Arayüz, öğrenci projesi değil **kullanılabilir bir ürün** izlenimi verecek biçimde tasarlanmıştır: sıcak kâğıt zemin, beyaz kartlar, katmanlı gölge ve turuncu marka rengi. İlk sürümün gri ve sıkışık düzeni terk edilmiştir.
 
-- **Yasaklar:** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, ağır gölgeler, dekoratif emoji, ortalanmış hero, iki düğmeli hero, gradyan metin, blob/orb, daire içine alınmış ikonlar, her satırda ikon, varsayılan Inter/Roboto/Poppins.
-- **Tipografi:** Başlıklar için Fraunces, arayüz metni için IBM Plex Sans; **tüm sayısal veriler** (fiyat, km, yüzde, SHAP katkısı) `tabular-nums` ve tr-TR biçiminde. Üç font da kendi paketinden (latin + latin-ext) yüklenir; Türkçe karakterler tam.
-- **Renk:** Zemin `#F8FAFC`, paneller `#FFFFFF` + 1px `#E2E5E9` çerçeve, tipografi `#0F172A`. Turuncu `#D97706` yalnızca birincil eylem, logo ve odak halkası için (ekran başına en fazla 2–3 öğe). Fırsat/avantaj için mat yeşil `#1F6F4E`, pahalı/negatif için kiremit `#A6402F`.
-- **Yerleşim:** Bölünmüş çalışma alanı (*split workspace*) — solda kompakt teknik spesifikasyon formu; sağda değerleme bandı (Alt – Tahmin – Üst), emsal ilan tablosu ve SHAP katkı çubukları. 12 sütunlu ızgara; simetrik üç eşit kart yok.
-- **Yüzey:** En büyük köşe yarıçapı 4px, hap biçimli yuvarlaklık yalnızca logoda. Kart gölgesi yok; gölge yalnızca açılır panel ve diyalogda.
-- **İkonografi:** İkon yok; kimlik plaka benzeri rozetler ve ince çizgilerle kurulur.
+- **Yasaklar (zevksiz bulunduğu için):** Mor/indigo gradyanlar, neon parlamalar, glassmorphism, gradyan metin, dekoratif emoji, blob/orb, ortalanmış hero, varsayılan Inter/Roboto/Poppins.
+- **Serbest bırakılanlar:** Gölge, yumuşak köşe yarıçapı ve rengin sayfaya yaygın kullanımı. İlk sürümdeki "en fazla 4px yarıçap, kart gölgesi yok" kısıtı kaldırılmıştır.
+- **Tipografi:** Başlıklar için Fraunces Variable, arayüz metni için IBM Plex Sans, plaka/rakam vurguları için IBM Plex Mono. Gövde metni 17px, satır aralığı 1,62; ekran başlığı 64px (mobilde 40px). **Tüm sayısal veriler** (fiyat, km, yüzde, SHAP katkısı) `tabular-nums` ve tr-TR biçiminde. Üç font da kendi paketinden (latin + latin-ext) yüklenir; Türkçe karakterler tam.
+- **Renk:** Sıcak kâğıt zemin `#F7F2EA`, paneller `#FFFFFF`, metin `#14130F`. Marka turuncusu iki role ayrılmıştır: `--brand` `#D9600F` vurgu ve büyük metin için, `--brand-strong` `#B85009` düğme dolgusu için (beyaz metinle 5,0:1). Fırsat/avantaj için `#1C6B46`, pahalı/negatif için `#A6382A`.
+- **Yerleşim:** Sayfa akışı — giriş bölümü (*hero*) → tam genişlikte değerleme raporu → ilan oluşturma → fırsat kartları ızgarası. İlk sürümün "solda form / sağda rapor" bölünmüş ekranı bırakılmıştır: hero'daki geniş kart dört kolonlu formu taşır, rapor altında tam genişlikte açılır. Fırsatlar eşit olmayan, `auto-fill` kart ızgarasındadır.
+- **Yüzey:** Köşe yarıçapları 6 / 10 / 16 / 24px ve hap (999px); düğmeler hap biçimlidir. Gölge dört kademeli (`--shadow-xs` … `--shadow-lg`), birincil düğmede marka tonlu `--shadow-brand`. Kartlar hover'da 2px yükselir.
+- **İkonografi:** Dekoratif ikon yok; araç kimliği plaka benzeri rozetlerle kurulur.
 
-> **Erişilebilirlik tabanı (vazgeçilmez):** 4,5:1 kontrast, görünür klavye odak halkaları, `prefers-reduced-motion` desteği, mobilde yatay kaydırma yok, her alanda `<label>`.
+> **Erişilebilirlik tabanı (vazgeçilmez):** Gövde metni 4,5:1, form denetimi sınırları 3:1 (WCAG 1.4.11), görünür klavye odak halkaları, `prefers-reduced-motion` desteği, en az 24px dokunma hedefi, mobilde yatay kaydırma yok, her alanda `<label>`.
 
-Bütün belirteçler `frontend/src/theme.css` içinde tanımlıdır; bileşenlerde sabit renk veya ölçü kullanılmaz.
+Belirteçler `frontend/src/theme.css` içinde tanımlıdır; bileşenlerde sabit renk veya ölçü kullanılmaz. Dekoratif ayırıcı (`--line-strong`) ile form denetimi sınırı (`--control-line`) ayrı belirteçlerdir; ikincisi zemin üzerinde 3,2:1 kontrast sağlar.
 
 ---
 
@@ -917,7 +918,8 @@ Farklı bir API adresi kullanılacaksa `VITE_API_BASE_URL` verilebilir; verilmez
 
 | Bölüm | Ne yapar | Giriş gerekir mi |
 |---|---|---|
-| Değerleme | Solda araç formu, sağda tahmin + %80 aralık + SHAP faktörleri + what-if simülatörü + emsal tablosu | Hayır |
+| Giriş bölümü | Başlık, ürünü anlatan üç ölçüm (202.282 ilan, %80 aralık, 0,97 R²) ve dört kolonlu değerleme formu | Hayır |
+| Değerleme raporu | Tam genişlikte tahmin + %80 aralık; altta what-if simülatörü, emsal tablosu ve SHAP faktörleri | Hayır |
 | İlan oluştur | Canlı fiyat koçu (`/listings/preview-price`); kaydetme ve fırsat etiketi | Yayınlamak için evet |
 | Günün Fırsat Araçları | `deals_only=true`; "Neden ucuz?" ile fiyat farkı, ₺ avantajı ve SHAP etkenleri | Hayır (kaydetmek için evet) |
 | Kaydettiklerim | Üyenin favori ilanları, kayıt kaldırma | Evet |
@@ -946,8 +948,9 @@ frontend/
     state/session.tsx # oturum bağlamı
     lib/              # tr-TR biçimlendirme, form ↔ API dönüşümü
     data/catalogue.ts # veri setindeki gerçek marka/model listesi (44 marka, 553 üst model)
-    components/       # Header, VehicleForm, ReportPanel, WhatIfSimulator,
-                      # ListingForm, DealsBoard, SavedPanel, CompareScreen, AuthPanel
+    components/       # Header, Hero, VehicleForm, ValuationScreen, ReportPanel,
+                      # WhatIfSimulator, ListingForm, DealsBoard, SavedPanel,
+                      # CompareScreen, CompareTray, AuthPanel, ui
     App.tsx, main.tsx
 ```
 
@@ -960,7 +963,9 @@ frontend/
 
 ### 17.6 Doğrulama
 
-`npx tsc -p tsconfig.app.json --noEmit` tip hatası vermez; `npm run build` başarılıdır. Arayüz gerçek tarayıcıda uçtan uca denenmiştir: `/predict`, `/explain`, `/comparables`, `/listings/preview-price`, `/listings`, `/listings/{id}`, `/listings/compare`, `/auth/login`, `/auth/me`, `/saved-listings` uç noktalarının tamamı 200 döner; konsolda hata yoktur; 1440 px ve 390 px genişlikte yatay taşma yoktur.
+`npx tsc -p tsconfig.app.json --noEmit` tip hatası vermez; `npm run build` başarılıdır. Arayüz gerçek tarayıcıda uçtan uca denenmiştir: `/predict`, `/explain`, `/comparables`, `/listings/preview-price`, `/listings`, `/listings/{id}`, `/listings/compare`, `/auth/login`, `/auth/me`, `/saved-listings` uç noktalarının tamamı 200 döner.
+
+Yeniden tasarım 1440, 1024 ve 390 px genişliklerde tarayıcıda ölçülmüştür: üçünde de `scrollWidth === clientWidth` (yatay taşma yok), konsol ve sayfa hatası yok, 24px'ten küçük dokunma hedefi yok. Rapor iki kolonu (593 + 565 px) 1080 px altında tek kolona iner; fırsat ızgarası 3 → 2 → 1 karta düşer; hero başlığı 64 → 40 px ölçeklenir.
 
 ---
 

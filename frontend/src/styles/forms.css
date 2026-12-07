@@ -1,58 +1,74 @@
-
 /* ===========================================================================
-   4. Form alanları
+   Form alanları
    =========================================================================== */
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .field > label,
 .field-label {
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ink-soft);
+  letter-spacing: 0.005em;
 }
 
 .field-hint {
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   color: var(--ink-faint);
+  line-height: var(--leading-snug);
 }
 
 .field-error {
   font-size: var(--text-xs);
   color: var(--over);
-  font-weight: 500;
+  font-weight: 600;
 }
 
+/* Girdi: dolgulu yüzey, odakta turuncu halka. */
 .input,
 .select,
 .textarea {
   width: 100%;
   min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-hairline) solid var(--line-strong);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-hairline) solid var(--control-line);
   border-radius: var(--radius-md);
   background: var(--panel);
   color: var(--ink);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .textarea {
   min-height: calc(var(--control-height) * 2);
   resize: vertical;
   font-variant-numeric: normal;
+  padding-block: var(--space-3);
+  line-height: var(--leading-normal);
 }
 
 .input:hover,
 .select:hover,
 .textarea:hover {
   border-color: var(--ink-faint);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-wash);
+  outline: none;
 }
 
 .input[aria-invalid='true'],
@@ -66,42 +82,44 @@
   color: var(--ink-faint);
 }
 
-/* Açılır liste: kendi oku, hap biçim yok. */
+/* Açılır liste: kendi oku. */
 .select {
   appearance: none;
   padding-right: var(--space-7);
-  background-image: linear-gradient(45deg, transparent 50%, var(--ink-faint) 50%),
-    linear-gradient(135deg, var(--ink-faint) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-muted) 50%),
+    linear-gradient(135deg, var(--ink-muted) 50%, transparent 50%);
   background-position:
-    calc(100% - 16px) calc(50% + 1px),
-    calc(100% - 11px) calc(50% + 1px);
-  background-size: var(--caret-size) var(--caret-size);
+    calc(100% - 20px) calc(50% + 1px),
+    calc(100% - 15px) calc(50% + 1px);
+  background-size: 6px 6px;
   background-repeat: no-repeat;
   cursor: pointer;
 }
 
-/* Form içi satır düzeni */
+/* --- Yerleşim ------------------------------------------------------------ */
+
 .field-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-4);
 }
 
 .form-panel {
   background: var(--panel);
   border: var(--border-hairline) solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-md);
 }
 
 .form-panel > * + * {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
 }
 
 .form-actions {
@@ -114,20 +132,23 @@
 
 .form-error {
   display: flex;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: var(--border-hairline) solid var(--over-line);
-  border-left: var(--border-strong) solid var(--over);
+  border-left: 4px solid var(--over);
   border-radius: var(--radius-sm);
   background: var(--over-wash);
   color: var(--over);
   font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-snug);
 }
 
-/* Katlanır gelişmiş alanlar */
+/* --- Katlanır gelişmiş alanlar ------------------------------------------ */
+
 .disclosure {
-  border-top: var(--border-hairline) solid var(--line);
-  padding-top: var(--space-3);
+  border-top: var(--border-hairline) solid var(--line-soft);
+  padding-top: var(--space-4);
 }
 
 .disclosure > summary {
@@ -141,6 +162,7 @@
   color: var(--ink-soft);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+  padding-block: var(--space-1);
 }
 
 .disclosure > summary::-webkit-details-marker {
@@ -151,9 +173,9 @@
   content: '';
   width: 0;
   height: 0;
-  border-left: var(--caret-size) solid var(--ink-faint);
-  border-top: var(--caret-size) solid transparent;
-  border-bottom: var(--caret-size) solid transparent;
+  border-left: 6px solid var(--ink-faint);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
   transition: transform var(--duration-fast) var(--ease-out);
 }
 
@@ -161,15 +183,20 @@
   transform: rotate(90deg);
 }
 
+.disclosure > summary:hover {
+  color: var(--brand-deep);
+}
+
 .disclosure-body {
-  padding-top: var(--space-3);
+  padding-top: var(--space-4);
 }
 
 .disclosure-body > * + * {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 
-/* Radyo grubu: hasar durumu */
+/* --- Hasar durumu: radyo düğmeleri -------------------------------------- */
+
 .radio-row {
   display: flex;
   gap: var(--space-2);
@@ -181,27 +208,31 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-height-sm);
-  padding: 0 var(--space-3);
-  border: var(--border-hairline) solid var(--line-strong);
-  border-radius: var(--radius-md);
+  padding: 0 var(--space-4);
+  border: var(--border-hairline) solid var(--control-line);
+  border-radius: var(--radius-pill);
   background: var(--panel);
   font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out),
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out);
 }
 
 .radio-chip:hover {
   border-color: var(--ink-faint);
+  background: var(--panel-hover);
 }
 
 .radio-chip input {
-  accent-color: var(--amber);
+  accent-color: var(--brand);
   margin: 0;
 }
 
 .radio-chip[data-checked='true'] {
-  border-color: var(--ink-soft);
-  background: var(--panel-sunken);
+  border-color: var(--brand-strong);
+  background: var(--brand-wash);
+  color: var(--brand-deep);
   font-weight: 600;
 }

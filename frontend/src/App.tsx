@@ -1,21 +1,21 @@
 // Uygulama kabuğu.
 //
-// Sayfa tek akış: üst çubuk -> değerleme -> ilan oluşturma -> fırsat panosu.
-// Karşılaştırma ayrı bölüm olarak açılır; giriş paneli katman olarak durur.
-// Fırsatlar için ayrı sekme yok.
+// Akış: giriş bölümü (başlık + değerleme formu) -> değerleme raporu ->
+// ilan oluşturma -> fırsat kartları. Kıyaslama ayrı görünüm; giriş paneli ve
+// kaydedilenler katman olarak açılır.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { savedApi } from './api/endpoints'
-import type { ListingWithMeta } from './api/types'
+import type { ListingWithMeta, Valuation } from './api/types'
 import { AuthPanel } from './components/AuthPanel'
 import { CompareScreen } from './components/CompareScreen'
 import { COMPARE_LIMIT, CompareTray } from './components/CompareTray'
 import { DealsBoard } from './components/DealsBoard'
 import { Header } from './components/Header'
+import { Hero } from './components/Hero'
 import { ListingForm } from './components/ListingForm'
 import { SavedPanel } from './components/SavedPanel'
-import { SectionHead } from './components/ui'
 import { ValuationScreen } from './components/ValuationScreen'
 import { STARTER_DRAFT, type VehicleDraft } from './lib/vehicle'
 import { useSession } from './state/session'
@@ -28,11 +28,22 @@ interface AuthRequest {
   afterLogin?: () => void
 }
 
+interface LatestResult {
+  vehicleTitle: string
+  valuation: Valuation
+}
+
 export function App() {
   const { user } = useSession()
   const [page, setPage] = useState<Page>('home')
 
   const [valuationDraft, setValuationDraft] = useState<VehicleDraft>(STARTER_DRAFT)
+  const [valuationError, setValuationError] = useState<string | null>(null)
+  const [valuationErrorField, setValuationErrorField] = useState<keyof VehicleDraft | null>(null)
+  const [requestToken, setRequestToken] = useState(0)
+  const [latest, setLatest] = useState<LatestResult | null>(null)
+  const [valuating, setValuating] = useState(false)
+
   const [listingDraft, setListingDraft] = useState<VehicleDraft>(STARTER_DRAFT)
   const [askingPrice, setAskingPrice] = useState('')
   const [listingTitle, setListingTitle] = useState('')
@@ -44,11 +55,12 @@ export function App() {
   const [savedCount, setSavedCount] = useState(0)
   const [dealsRefresh, setDealsRefresh] = useState(0)
   const [savedRefresh, setSavedRefresh] = useState(0)
-
   const [compareSelection, setCompareSelection] = useState<ListingWithMeta[]>([])
 
-  // Üst çubuktaki sayaç gerçek veriden gelir: oturum açan kullanıcının
-  // kaydettiği ilanlar bir kez çekilir, sonra değişikliklerle güncellenir.
+  const reportRef = useRef<HTMLElement | null>(null)
+  const listingRef = useRef<HTMLElement | null>(null)
+
+  // Üst çubuktaki sayaç gerçek veriden gelir.
   useEffect(() => {
     if (!user) {
       setSavedCount(0)
@@ -60,15 +72,49 @@ export function App() {
       .list(controller.signal)
       .then((items) => setSavedCount(items.length))
       .catch(() => {
-        // Sayaç yalnızca bilgilendirici; hata durumunda 0'da kalır.
+        // Sayaç yalnızca bilgilendirici.
       })
 
     return () => controller.abort()
   }, [user, savedRefresh])
 
-  // --- Giriş isteği -------------------------------------------------------
-  // Bir eylem giriş gerektiriyorsa iş bekletilir; giriş bitince kaldığı
-  // yerden çalışır ve kullanıcı girdiği hiçbir bilgiyi kaybetmez.
+  // --- Değerleme ----------------------------------------------------------
+  const submitValuation = useCallback(() => {
+    setValuating(true)
+    shouldScroll.current = true
+    setRequestToken((value) => value + 1)
+  }, [])
+
+  const handleValuationError = useCallback(
+    (message: string | null, field: keyof VehicleDraft | null) => {
+      setValuationError(message)
+      setValuationErrorField(field)
+      if (message) setValuating(false)
+    },
+    [],
+  )
+
+  const handleValuationResult = useCallback((result: LatestResult | null) => {
+    setLatest(result)
+    setValuating(false)
+  }, [])
+
+  // Rapora kaydırma yalnızca kullanıcı istediğinde yapılır; sayfa açılışta
+  // kendi yerinde kalır.
+  const scrollToReport = useCallback(() => {
+    reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
+
+  // Kullanıcı "Fiyatı Hesapla"ya bastıysa sonuç geldiğinde rapora götür.
+  const shouldScroll = useRef(false)
+  useEffect(() => {
+    if (!latest || !shouldScroll.current) return
+    shouldScroll.current = false
+    const timer = window.setTimeout(scrollToReport, 200)
+    return () => window.clearTimeout(timer)
+  }, [latest, scrollToReport])
+
+  // --- Giriş --------------------------------------------------------------
   const requestAuth = useCallback((afterLogin: (() => void) | undefined, reason: string) => {
     setAuth({ mode: 'login', reason, ...(afterLogin ? { afterLogin } : {}) })
   }, [])
@@ -86,7 +132,7 @@ export function App() {
     if (pending) pending()
   }, [auth])
 
-  // --- Karşılaştırma seçimi ----------------------------------------------
+  // --- Kıyaslama ----------------------------------------------------------
   const toggleCompare = useCallback((listing: ListingWithMeta) => {
     setCompareSelection((current) => {
       if (current.some((item) => item.id === listing.id)) {
@@ -108,7 +154,7 @@ export function App() {
     [compareSelection],
   )
 
-  // --- İlan oluşturma -----------------------------------------------------
+  // --- İlan ---------------------------------------------------------------
   const handleListingCreated = useCallback((listing: ListingWithMeta) => {
     setCreatedListing(listing)
     setAskingPrice('')
@@ -122,9 +168,9 @@ export function App() {
     document.getElementById('deals-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
 
-  function goHome() {
-    setPage('home')
-  }
+  const scrollToListing = useCallback(() => {
+    listingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
 
   return (
     <div className="page">
@@ -137,49 +183,75 @@ export function App() {
         savedCount={savedCount}
         onCreateListing={() => {
           setPage('home')
-          document
-            .getElementById('listing-create')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          window.setTimeout(scrollToListing, 60)
         }}
       />
 
       <main className="main">
-        <div className="shell">
-          {page === 'compare' ? (
+        {page === 'compare' ? (
+          <div className="shell">
             <CompareScreen
               selected={compareSelection}
               onRemove={removeFromCompare}
               onClear={clearCompare}
-              onNeedMore={goHome}
+              onNeedMore={() => setPage('home')}
             />
-          ) : (
-            <>
-              <ValuationScreen
-                draft={valuationDraft}
-                onDraftChange={(patch) => setValuationDraft((current) => ({ ...current, ...patch }))}
-              />
+          </div>
+        ) : (
+          <>
+            <Hero
+              draft={valuationDraft}
+              onDraftChange={(patch) =>
+                setValuationDraft((current) => ({ ...current, ...patch }))
+              }
+              onSubmit={submitValuation}
+              busy={valuating}
+              error={valuationError}
+              errorField={valuationErrorField}
+              latest={latest}
+              onShowReport={scrollToReport}
+              listingCount={null}
+              onStartListing={scrollToListing}
+            />
 
-              <section className="section" id="listing-create" aria-labelledby="create-title">
-                <SectionHead
-                  id="create-title"
-                  title="İlan oluştur"
-                  note="Araca ait bilgileri girin, istenen fiyatı yazın; fiyat koçu tahminle farkı anında gösterir."
-                />
+            <ValuationScreen
+              draft={valuationDraft}
+              onDraftChange={(patch) =>
+                setValuationDraft((current) => ({ ...current, ...patch }))
+              }
+              requestToken={requestToken}
+              onError={handleValuationError}
+              onResult={handleValuationResult}
+              reportRef={reportRef}
+            />
+
+            <section className="section" ref={listingRef} aria-labelledby="create-title">
+              <div className="shell">
+                <div className="section-head">
+                  <div>
+                    <p className="eyebrow">Satıcıysanız</p>
+                    <h2 id="create-title">İlan oluştur</h2>
+                    <p className="section-note">
+                      Araca ait bilgileri girin, istenen fiyatı yazın; fiyat koçu tahminle farkı
+                      anında gösterir.
+                    </p>
+                  </div>
+                </div>
 
                 {createdListing ? (
-                  <div className="state stack-4">
+                  <div className="state stack-5">
                     <p className="state-title">İlan yayınlandı</p>
                     <p className="state-text">
                       {createdListing.brand} {createdListing.model} — istenen fiyat{' '}
                       {createdListing.asking_price.toLocaleString('tr-TR')} TL. Model tahmini{' '}
                       {createdListing.predicted_price.toLocaleString('tr-TR')} TL.
                       {createdListing.is_deal
-                        ? ' Fiyat fırsat kuralına uyuyor ve fırsat panosunda görünür.'
+                        ? ' Fiyat fırsat kuralına uyuyor ve fırsat listesinde görünür.'
                         : ''}
                     </p>
                     <div className="state-action">
                       <button type="button" className="btn btn-sm" onClick={scrollToDeals}>
-                        Fırsat panosuna git
+                        Fırsat listesine git
                       </button>
                     </div>
                   </div>
@@ -187,7 +259,9 @@ export function App() {
 
                 <ListingForm
                   draft={listingDraft}
-                  onDraftChange={(patch) => setListingDraft((current) => ({ ...current, ...patch }))}
+                  onDraftChange={(patch) =>
+                    setListingDraft((current) => ({ ...current, ...patch }))
+                  }
                   askingPrice={askingPrice}
                   onAskingPriceChange={setAskingPrice}
                   onRequireAuth={(afterLogin, reason) => requestAuth(afterLogin, reason)}
@@ -197,20 +271,20 @@ export function App() {
                   description={listingDescription}
                   onDescriptionChange={setListingDescription}
                 />
-              </section>
-
-              <div id="deals-anchor">
-                <DealsBoard
-                  onRequireAuth={(afterLogin, reason) => requestAuth(afterLogin, reason)}
-                  onRequestCompare={toggleCompare}
-                  isInCompare={isInCompare}
-                  refreshKey={dealsRefresh}
-                  onSavedChange={(delta) => setSavedCount((value) => Math.max(0, value + delta))}
-                />
               </div>
-            </>
-          )}
-        </div>
+            </section>
+
+            <div className="shell">
+              <DealsBoard
+                onRequireAuth={(afterLogin, reason) => requestAuth(afterLogin, reason)}
+                onRequestCompare={toggleCompare}
+                isInCompare={isInCompare}
+                refreshKey={dealsRefresh}
+                onSavedChange={(delta) => setSavedCount((value) => Math.max(0, value + delta))}
+              />
+            </div>
+          </>
+        )}
       </main>
 
       <CompareTray
@@ -237,7 +311,7 @@ export function App() {
         onBrowseDeals={() => {
           setSavedOpen(false)
           setPage('home')
-          scrollToDeals()
+          window.setTimeout(scrollToDeals, 80)
         }}
         refreshKey={savedRefresh}
         onChanged={() => {

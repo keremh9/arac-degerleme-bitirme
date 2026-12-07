@@ -1,12 +1,12 @@
-
 /* ===========================================================================
-   5. Rapor paneli: tahmin, güven aralığı, SHAP faktörleri
+   Rapor: büyük tahmin, güven aralığı, SHAP faktörleri, what-if
    =========================================================================== */
 
 .report {
   background: var(--panel);
   border: var(--border-hairline) solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
@@ -14,64 +14,71 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-bottom: var(--border-hairline) solid var(--line);
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-bottom: var(--border-hairline) solid var(--line-soft);
+  background: var(--panel-raised);
+  flex-wrap: wrap;
 }
 
 .report-vehicle {
   font-family: var(--font-display);
-  font-size: var(--text-md);
+  font-size: var(--text-xl);
   font-weight: 600;
+  letter-spacing: var(--tracking-tight);
   color: var(--ink);
 }
 
 .report-meta {
-  margin-top: var(--space-1);
-  font-size: var(--text-xs);
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
   color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
+
+/* --- Tahmin: ekranın en büyük sayısı ------------------------------------ */
 
 .report-body {
-  padding: var(--space-5);
+  padding: var(--space-7) var(--space-6);
 }
 
-/* Nokta tahmini: ekranın en büyük sayısı. */
 .estimate {
   display: flex;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
 .estimate-value {
   font-family: var(--font-display);
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   font-weight: 600;
-  letter-spacing: var(--tracking-tight);
-  /* Panelin soluna yaslanır; tablo hücresi hizası yerine kendi hizasını taşır. */
+  letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
+  line-height: 1;
+  color: var(--ink);
   text-align: left;
   white-space: nowrap;
-  color: var(--ink);
 }
 
 .estimate-label {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--ink-muted);
+  font-weight: 500;
 }
 
-/* Aralık şeridi: alt–tahmin–üst aynı ölçekte. */
+/* --- Güven aralığı şeridi ------------------------------------------------ */
+
 .band {
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
 }
 
 .band-track {
   position: relative;
   height: var(--bar-height);
   background: var(--panel-sunken);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: var(--border-hairline) solid var(--line);
 }
 
@@ -79,106 +86,119 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--amber-wash);
-  border-left: var(--border-strong) solid var(--amber);
-  border-right: var(--border-strong) solid var(--amber);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--brand-line), var(--brand-wash));
+  border-inline: var(--border-strong) solid var(--brand);
 }
 
 .band-marker {
   position: absolute;
-  top: calc(var(--space-1) * -1);
-  bottom: calc(var(--space-1) * -1);
-  width: var(--border-strong);
+  top: calc(var(--space-2) * -1);
+  bottom: calc(var(--space-2) * -1);
+  width: 3px;
+  border-radius: var(--radius-pill);
   background: var(--ink);
   transform: translateX(-50%);
+  box-shadow: 0 0 0 3px var(--panel);
 }
 
 .band-scale {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-top: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--ink-muted);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .band-caption {
   margin-top: var(--space-2);
-  font-size: var(--text-2xs);
-  color: var(--ink-faint);
-}
-
-/* Notlar (aralık daraltıldı, alt sınır sabitlendi vb.) */
-.notes {
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  background: var(--panel-sunken);
-  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   color: var(--ink-muted);
+  line-height: var(--leading-snug);
+  max-width: 72ch;
+}
+
+/* --- Notlar -------------------------------------------------------------- */
+
+.notes {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  background: var(--brand-wash);
+  border: var(--border-hairline) solid var(--brand-line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  color: var(--brand-deep);
+  line-height: var(--leading-snug);
 }
 
 .notes li + li {
-  margin-top: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 .notes strong {
-  color: var(--ink-soft);
-  font-weight: 600;
+  font-weight: 700;
 }
 
-/* --- Bölüm başlığı (panel içi) ------------------------------------------ */
+/* --- Panel bölümleri ----------------------------------------------------- */
+
 .panel-section {
-  border-top: var(--border-hairline) solid var(--line);
-  padding: var(--space-5);
+  border-top: var(--border-hairline) solid var(--line-soft);
+  padding: var(--space-6);
 }
 
 .panel-section > h3 {
-  font-family: var(--font-body);
-  font-size: var(--text-xs);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
   font-weight: 600;
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  margin-bottom: var(--space-3);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink);
+  margin-bottom: var(--space-2);
 }
 
 .panel-lead {
   font-size: var(--text-sm);
-  color: var(--ink-soft);
-  max-width: 70ch;
+  color: var(--ink-muted);
+  max-width: 72ch;
+  line-height: var(--leading-normal);
+  margin-bottom: var(--space-4);
 }
 
-.panel-lead + * {
-  margin-top: var(--space-4);
-}
+/* --- SHAP faktörleri ----------------------------------------------------- */
 
-/* --- SHAP faktör listesi ------------------------------------------------- */
 .factors {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .factor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, 34%) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 32%) auto;
   align-items: center;
-  gap: var(--space-3);
-  min-height: var(--table-row-height);
-  padding-block: var(--space-1);
+  gap: var(--space-4);
+  min-height: 52px;
+  padding-block: var(--space-2);
+  border-bottom: var(--border-hairline) solid var(--line-soft);
+}
+
+.factor:last-child {
+  border-bottom: 0;
 }
 
 .factor-name {
   min-width: 0;
   font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--ink);
 }
 
 .factor-value {
   display: block;
-  font-size: var(--text-2xs);
+  margin-top: 2px;
+  font-size: var(--text-xs);
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -186,20 +206,22 @@
   white-space: nowrap;
 }
 
-/* Katkı çubuğu: sıfır çizgisinden sola/sağa uzanan ince çubuk. */
+/* Katkı çubuğu: merkezden sağa/sola. */
 .factor-bar {
   position: relative;
   height: var(--bar-height);
-  background: transparent;
+  background: var(--panel-sunken);
+  border-radius: var(--radius-pill);
 }
 
 .factor-bar::before {
   content: '';
   position: absolute;
   left: 50%;
-  top: calc(var(--space-1) * -1);
-  bottom: calc(var(--space-1) * -1);
-  width: var(--border-hairline);
+  top: -3px;
+  bottom: -3px;
+  width: var(--border-strong);
+  border-radius: var(--radius-pill);
   background: var(--line-strong);
 }
 
@@ -207,7 +229,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
 }
 
 .factor-fill[data-direction='up'] {
@@ -221,11 +243,12 @@
 }
 
 .factor-amount {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-  min-width: 8ch;
+  min-width: 10ch;
 }
 
 .factor-amount[data-direction='up'] {
@@ -240,42 +263,60 @@
   color: var(--ink-faint);
 }
 
-/* --- What-if ------------------------------------------------------------ */
+/* --- What-if ------------------------------------------------------------- */
+
 .whatif-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
   align-items: end;
 }
 
 .whatif-result {
-  margin-top: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5);
   border: var(--border-hairline) solid var(--line);
-  border-left: var(--border-strong) solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--radius-md);
   background: var(--panel-sunken);
 }
 
 .whatif-result[data-direction='down'] {
   border-left-color: var(--over);
+  border-color: var(--over-line);
   background: var(--over-wash);
 }
 
 .whatif-result[data-direction='up'] {
   border-left-color: var(--deal);
+  border-color: var(--deal-line);
   background: var(--deal-wash);
 }
 
 .whatif-delta {
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-family: var(--font-display);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-tight);
 }
 
 .whatif-summary {
   margin-top: var(--space-1);
   font-size: var(--text-xs);
   color: var(--ink-muted);
+}
+
+/* --- Rapor ızgarası: geniş ekranda iki sütun ----------------------------- */
+
+.report-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  padding: var(--space-6);
+}
+
+.report-columns .panel-section {
+  border-top: 0;
+  padding: 0;
 }

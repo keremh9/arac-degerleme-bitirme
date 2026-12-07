@@ -1,17 +1,20 @@
-// "Günün Fırsat Araçları" — ince çizgi ve başlık şeridiyle ayrılan pano.
+// "Günün Fırsat Araçları" — kart ızgarası.
 //
-// Yoğun liste düzeni: fotoğraf yok, plaka benzeri rozet var. Satıra tıklayınca
-// "Neden ucuz?" şeridi açılır: istenen fiyat ile model tahmini farkı, TL ve
-// yüzde avantajı, öne çıkan araç ve SHAP faktörleri.
-//
-// Üyeler ilanı kaydedebilir; ziyaretçiye giriş paneli açılır.
+// Her kart: plaka benzeri kimlik rozeti, araç, büyük istenen fiyat, tahminle
+// farkı ve eylemler. "Neden ucuz?" kart içinde açılır.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError, isAbortError } from '../api/client'
 import { listingsApi, savedApi } from '../api/endpoints'
 import type { ListingDetail, ListingWithMeta } from '../api/types'
-import { formatKm, formatPrice, formatSignedPercent, formatSignedPrice, formatYear } from '../lib/format'
+import {
+  formatKm,
+  formatPrice,
+  formatSignedPercent,
+  formatSignedPrice,
+  formatYear,
+} from '../lib/format'
 import { useSession } from '../state/session'
 import { EmptyState, ErrorState, SectionHead, SkeletonRows } from './ui'
 
@@ -20,11 +23,10 @@ export interface DealsBoardProps {
   onRequestCompare: (listing: ListingWithMeta) => void
   isInCompare: (listingId: number) => boolean
   refreshKey: number
-  /** Kaydetme durumu değiştiğinde üst çubuktaki sayacı günceller. */
   onSavedChange: (delta: number) => void
 }
 
-/** Plaka benzeri rozet: marka kısaltması + yıl. Fotoğraf olmadığında kimlik. */
+/** Plaka benzeri rozet: marka kısaltması + yıl + kilometre son üç hane. */
 function plateText(listing: ListingWithMeta): string {
   const brand = listing.brand.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, '').slice(0, 2).toUpperCase()
   const digits = String(Math.round(listing.km)).padStart(6, '0').slice(-3)
@@ -69,9 +71,6 @@ export function DealsBoard({
     return () => controller.abort()
   }, [load, refreshKey, user?.id])
 
-  // Açılan fırsatın detayı: SHAP faktörleri ve fiyat kıyası buradan gelir.
-  // Bağımlılık listesinde `details` yok: detay yüklendiğinde efekt yeniden
-  // çalışıp isteği iptal etmemeli. Zaten yüklenmiş ilan için istek atlanır.
   const detailsRef = useRef(details)
   detailsRef.current = details
 
@@ -146,7 +145,7 @@ export function DealsBoard({
         note="İstenen fiyatı model tahmininin en az %10 altında olan ilanlar. En avantajlı ilan üstte."
         actions={
           listings && listings.length > 0 ? (
-            <span className="eyebrow">{listings.length} ilan</span>
+            <span className="tag tag-deal">{listings.length} fırsat</span>
           ) : null
         }
       />
@@ -169,54 +168,46 @@ export function DealsBoard({
           Yeni ilan eklendiğinde fırsat kuralına uyanlar burada listelenir.
         </EmptyState>
       ) : (
-        <div className="board">
+        <div className="grid-cards">
           {listings.map((listing) => {
             const open = openId === listing.id
             const detail = details[listing.id]
             const inCompare = isInCompare(listing.id)
 
             return (
-              <div key={listing.id} className="board-row">
-                <span className="board-badge" aria-hidden="true">
-                  {plateText(listing)}
-                </span>
+              <article className="deal-card" key={listing.id}>
+                <div className="deal-badge-row">
+                  <span className="deal-badge" aria-hidden="true">
+                    {plateText(listing)}
+                  </span>
+                  <span className="tag tag-deal">{formatSignedPercent(listing.diff_pct)}</span>
+                </div>
 
-                <div className="board-vehicle">
-                  <p className="board-title">
+                <div className="deal-main">
+                  <p className="deal-title">
                     {listing.title ?? `${listing.brand} ${listing.model}`}
                   </p>
-                  <p className="board-sub">
-                    {formatYear(listing.model_year)} · {formatKm(listing.km)} ·{' '}
-                    {listing.fuel_type ?? 'Yakıt belirtilmemiş'}
+                  <p className="deal-sub">
+                    {formatYear(listing.model_year)} · {formatKm(listing.km)}
+                    {listing.fuel_type ? ` · ${listing.fuel_type}` : ''}
                     {listing.city ? ` · ${listing.city}` : ''}
                   </p>
+
+                  <div className="deal-price">
+                    <p className="deal-price-main">{formatPrice(listing.asking_price)}</p>
+                    <p className="deal-price-sub">
+                      <span>Model tahmini {formatPrice(listing.predicted_price)}</span>
+                      <span className="diff" data-kind="deal">
+                        {formatSignedPrice(listing.asking_price - listing.predicted_price)}
+                      </span>
+                    </p>
+                  </div>
                 </div>
 
-                <div className="board-cell">
-                  <span className="board-cell-label">İstenen</span>
-                  <span className="price block-price">
-                    {formatPrice(listing.asking_price)}
-                  </span>
-                </div>
-
-                <div className="board-cell">
-                  <span className="board-cell-label">Model tahmini</span>
-                  <span className="price block-price">
-                    {formatPrice(listing.predicted_price)}
-                  </span>
-                </div>
-
-                <div className="board-cell">
-                  <span className="board-cell-label">Fark</span>
-                  <span className="diff block-price" data-kind="deal">
-                    {formatSignedPercent(listing.diff_pct)}
-                  </span>
-                </div>
-
-                <div className="board-actions">
+                <div className="deal-actions">
                   <button
                     type="button"
-                    className="btn btn-quiet btn-sm"
+                    className="btn btn-sm"
                     aria-expanded={open}
                     aria-controls={`reason-${listing.id}`}
                     onClick={() => setOpenId(open ? null : listing.id)}
@@ -247,7 +238,7 @@ export function DealsBoard({
                 </div>
 
                 {open ? (
-                  <div className="board-reason" id={`reason-${listing.id}`}>
+                  <div className="deal-reason" id={`reason-${listing.id}`}>
                     {detailLoading && !detail ? (
                       <SkeletonRows rows={3} label="Fırsat gerekçesi yükleniyor" />
                     ) : detailError && !detail ? (
@@ -275,29 +266,17 @@ export function DealsBoard({
                           </div>
                           <div className="reason-item">
                             <dt>Emsal sayısı</dt>
-                            <dd>
-                              {detail.comparison.comparable_summary.count} ilan
-                            </dd>
+                            <dd>{detail.comparison.comparable_summary.count} ilan</dd>
                           </div>
                         </dl>
                         <p className="reason-summary">
                           {detail.reason_summary.replace(/\*\*/g, '')}
                         </p>
-                        {detail.explanation.top_negative.length > 0 ? (
-                          <p className="band-caption">
-                            Fiyatı aşağı çeken başlıca etkenler:{' '}
-                            {detail.explanation.top_negative
-                              .slice(0, 3)
-                              .map((factor) => factor.label)
-                              .join(', ')}
-                            .
-                          </p>
-                        ) : null}
                       </>
                     ) : null}
                   </div>
                 ) : null}
-              </div>
+              </article>
             )
           })}
         </div>
