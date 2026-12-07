@@ -1,0 +1,126 @@
+"""FastAPI uygulaması: uç noktaları birleştirir ve açılışta veritabanını hazırlar."""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select, text
+
+from backend.config import get_settings
+from backend.db.database import get_session_factory, init_db
+from backend.db.models import Listing
+from backend.db.seed import seed_database
+from backend.routers import auth, listings, saved, valuation
+from backend.schemas import HealthOut
+
+logger = logging.getLogger(__name__)
+
+VERSION = "3.0.0"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Açılış/kapanış işleri.
+
+    Açılışta tablolar oluşturulur ve demo verisi (idempotent) eklenir. Seed'in
+    başarısız olması uygulamayı **düşürmez**: vitrin boş kalır ama servis
+    ayakta olur ve hata günlüğe yazılır.
+    """
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+    init_db()
+
+    session = get_session_factory()()
+    try:
+        seed_database(session)
+    except Exception:
+        logger.exception("Seed verisi eklenemedi; servis boş vitrinle devam ediyor.")
+    finally:
+        session.close()
+
+    yield
+
+
+def create_app() -> FastAPI:
+    """Uygulama örneğini kurar. Testler de bu fabrikayı kullanır."""
+    settings = get_settings()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=VERSION,
+        description=(
+            "İkinci el araç değerleme, açıklanabilirlik (SHAP), güven aralığı, "
+            "emsal analizi ve ilan yönetimi API'si."
+        ),
+        lifespan=lifespan,
+    )
+
+    # Arayüz ayrı bir kökenden (Vite dev sunucusu) çağıracağı için CORS gerekli.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"] if settings.debug else [],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(auth.router)
+    app.include_router(valuation.router)
+    app.include_router(listings.router)
+    app.include_router(saved.router)
+
+    @app.get("/health", response_model=HealthOut, tags=["system"], summary="Servis sağlığı")
+    def health() -> HealthOut:
+        """Servisin, modelin ve veritabanının durumunu bildirir."""
+        database_ok = True
+        listing_count = 0
+        try:
+            session = get_session_factory()()
+            try:
+                session.execute(text("SELECT 1"))
+                listing_count = int(session.scalar(select(func.count(Listing.id))) or 0)
+            finally:
+                session.close()
+        except Exception:
+            database_ok = False
+            logger.exception("Sağlık kontrolünde veritabanı hatası.")
+
+        model_loaded = True
+        try:
+            from backend.services.valuation import get_valuation_service
+
+            get_valuation_service()
+        except Exception:  # noqa: BLE001
+            model_loaded = False
+
+        return HealthOut(
+            status="ok" if (database_ok and model_loaded) else "degraded",
+            environment=settings.environment,
+            model_loaded=model_loaded,
+            database_ok=database_ok,
+            listing_count=listing_count,
+            version=VERSION,
+        )
+
+    @app.get("/", tags=["system"], summary="Kök")
+    def root() -> dict[str, Any]:
+        """Kök yol: servis kimliği ve dokümantasyon bağlantısı."""
+        return {
+            "name": settings.app_name,
+            "version": VERSION,
+            "docs": "/docs",
+            "health": "/health",
+        }
+
+    return app
+
+
+app = create_app()

@@ -2,7 +2,7 @@
 
 > İkinci el araç alıcıları, satıcıları ve küçük ölçekli galeriler için güncel piyasa verilerine dayalı **dinamik fiyat tahmini**, **değerleme güven aralığı** ve **açıklanabilirlik (SHAP)** sunan web platformu.
 
-**Durum:** Faz 2.3 tamamlandı — gerçek TÜBİTAK veri seti üzerinde optimize edilmiş LightGBM modeli (test R² = 0,9724), SHAP tabanlı tahmin açıklaması ve %80 konformal güven aralığı (ampirik kapsama %80,49) çalışır durumda.
+**Durum:** Faz 3 tamamlandı — optimize edilmiş LightGBM modeli (test R² = 0,9724), SHAP açıklaması ve %80 konformal güven aralığı (ampirik kapsama %80,49) bir FastAPI servisi olarak sunuluyor: SQLite, JWT + Google girişi, ilan yönetimi ve fırsat vitrini. 64 test geçiyor.
 
 ---
 
@@ -23,8 +23,9 @@
 13. [Metodolojik Notlar ve Sınırlamalar](#13-metodolojik-notlar-ve-sınırlamalar)
 14. [Açıklanabilirlik, Belirsizlik ve Optimizasyon (Faz 2.3)](#14-açıklanabilirlik-belirsizlik-ve-optimizasyon-faz-23)
 15. [Model Sürümleri: v1 ve v2 Karşılaştırması](#15-model-sürümleri-v1-ve-v2-karşılaştırması)
-16. [Yol Haritası](#16-yol-haritası)
-17. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
+16. [Backend Servisi (Faz 3)](#16-backend-servisi-faz-3)
+17. [Yol Haritası](#17-yol-haritası)
+18. [Geliştirme Günlüğü (Changelog)](#geliştirme-günlüğü-changelog)
 
 ---
 
@@ -52,8 +53,9 @@ Kapsam, 6 aylık tek kişilik bir lisans bitirme projesi olarak belirlenmiştir.
 | Açıklanabilirlik | SHAP | 0.46.0 |
 | Model kalıcılığı | joblib | 1.5.2 |
 | Backend | FastAPI + Uvicorn + Pydantic | 0.128.8 / 0.31.1 / 2.12.5 |
-| Veritabanı | SQLite (SQLAlchemy) | — |
-| Frontend | React (Vite) | *(Faz 3)* |
+| Veritabanı | SQLite (SQLAlchemy) | 2.1.10 |
+| Kimlik doğrulama | PyJWT / google-auth | 2.15.1 / 2.47.0 |
+| Frontend | React (Vite) | *(Faz 4)* |
 
 ---
 
@@ -95,14 +97,30 @@ arac-degerleme-bitirme/
 │   ├── preprocessor_real_v2.joblib
 │   └── model_comparison_v1_v2.json
 │
-├── tests/                        # Faz 2.3 doğrulama testleri (pytest)
-│   └── test_phase23.py
+├── tests/                        # Doğrulama testleri (pytest)
+│   ├── test_phase23.py           # Faz 2.3: SHAP + güven aralığı
+│   └── test_phase3_api.py        # Faz 3: API, auth, ilan, favori, SQLite
 │
-├── backend/                      # (Faz 2) FastAPI uç noktaları
+├── backend/                      # (Faz 3) FastAPI servisi
+│   ├── main.py                   # Uygulama fabrikası, /health, CORS, seed
+│   ├── config.py                 # Ortam değişkenleri (JWT, Google, eşikler)
+│   ├── schemas.py                # Pydantic istek/yanıt şemaları
+│   ├── security.py               # PBKDF2 parola hash, JWT, Google token
+│   ├── dependencies.py           # Zorunlu/opsiyonel kimlik bağımlılıkları
+│   ├── db/
+│   │   ├── models.py             # users, listings, saved_listings, valuation_history
+│   │   ├── database.py           # Engine/oturum, SQLite foreign_keys
+│   │   └── seed.py               # Idempotent demo verisi
 │   ├── routers/
-│   └── db/
+│   │   ├── auth.py               # /auth/register, /login, /google, /me
+│   │   ├── valuation.py          # /predict, /what-if, /explain, /comparables, /market-trends
+│   │   ├── listings.py           # /listings CRUD, /preview-price, /compare
+│   │   └── saved.py              # /saved-listings
+│   └── services/
+│       ├── valuation.py          # ML köprüsü: tahmin + aralık + SHAP + fırsat kuralı
+│       └── market.py             # Emsal sorgusu ve piyasa özetleri
 │
-└── frontend/                     # (Faz 3) React arayüzü
+└── frontend/                     # (Faz 4) React arayüzü
     └── src/
 ```
 
@@ -471,7 +489,25 @@ python -m ml.tune_real --n-iter 14
 python -m pytest
 ```
 
-### 11.2 Faz 1 sentetik hat
+### 11.2 Backend servisi (Faz 3)
+
+```bash
+# Servisi başlat (açılışta tablo + demo verisi)
+uvicorn backend.main:app --reload --port 8000
+
+# Sağlık kontrolü
+curl http://localhost:8000/health
+
+# Demo hesabıyla giriş
+curl -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"demo@example.com","password":"demo12345"}'
+
+# Fırsat vitrini (ziyaretçiye açık)
+curl "http://localhost:8000/listings?deals_only=true"
+```
+
+### 11.3 Faz 1 sentetik hat
 
 ```bash
 # Uçtan uca eğitim (ham veri yoksa üretir)
@@ -716,7 +752,136 @@ otomatik olarak açıklar.
 
 ---
 
-## 16. Yol Haritası
+## 16. Backend Servisi (Faz 3)
+
+FastAPI servisi, Faz 2.2/2.3 modellerini HTTP üzerinden sunar. Backend,
+`ml/` içindeki sınıfları **doğrudan çağırmaz**; `backend/services/valuation.py`
+tek köprüdür. Böylece model yükleme, iş kuralları (fırsat eşiği, yuvarlama)
+ve paketleme tek yerde kalır.
+
+### 16.1 Çalıştırma
+
+```bash
+# Bağımlılıklar
+pip install -r requirements.txt
+
+# Servisi başlat (açılışta tablolar oluşturulur + demo verisi eklenir)
+uvicorn backend.main:app --reload --port 8000
+
+# Dokümantasyon:  http://localhost:8000/docs
+# Sağlık:         http://localhost:8000/health
+```
+
+Demo hesapları (seed ile otomatik oluşur, parola `demo12345`):
+`demo@example.com` (Demo Galeri) ve `ayse@example.com` (Ayşe Yılmaz).
+
+### 16.2 Veritabanı şeması
+
+| Tablo | İçerik | Not |
+|---|---|---|
+| `users` | `email`, `password_hash`, `google_sub`, `full_name` | Aynı kişi hem şifre hem Google ile girebilir |
+| `listings` | Araç özellikleri, `asking_price`, `predicted_price`, `lower/upper_bound`, `diff_pct`, `is_deal` | Değerleme **snapshot** olarak dondurulur |
+| `saved_listings` | `(user_id, listing_id)` bileşik PK | Aynı ilanın iki kez kaydını DB düzeyinde engeller |
+| `valuation_history` | Her değerleme isteği | `user_id` nullable (ziyaretçiler de değerleme yapar) |
+
+**Neden snapshot?** İlan oluşturulduğu andaki tahmin ve fırsat etiketi saklanır.
+Model yeniden eğitildiğinde geçmiş ilanların "%15 fırsat" etiketi sessizce
+değişmez. Yalnızca fiyat veya araç özellikleri **güncellendiğinde** değerleme
+yeniden hesaplanır (`PATCH /listings/{id}`).
+
+SQLite varsayılan olarak yabancı anahtar kısıtlarını uygulamaz; bağlantı
+başına `PRAGMA foreign_keys=ON` açılır. Bu olmadan bir kullanıcı silindiğinde
+ilanları öksüz kalırdı.
+
+### 16.3 Kimlik doğrulama
+
+| Uç nokta | Yöntem | Not |
+|---|---|---|
+| `POST /auth/register` | E-posta + şifre | Şifre PBKDF2-HMAC-SHA256, 600.000 iterasyon, rastgele tuz |
+| `POST /auth/login` | E-posta + şifre | JWT döner (HS256, 7 gün) |
+| `POST /auth/google` | Google ID token | Hesap yoksa oluşturur, varsa ilişkilendirir |
+| `GET /auth/me` | Bearer JWT | Profil |
+
+**Parola hashleme.** `passlib`/`bcrypt` yerine standart kütüphanedeki PBKDF2
+kullanıldı: ek derleme gerektiren bağımlılık getirmez, FIPS onaylıdır ve
+yüksek iterasyon sayısıyla brute-force maliyeti sağlar. Karşılaştırma
+`hmac.compare_digest` ile sabit zamanlıdır.
+
+**Kullanıcı numaralandırma koruması.** Olmayan e-posta ile yanlış şifre
+**aynı** 401 mesajını döndürür; aksi hâlde hangi e-postaların kayıtlı olduğu
+dışarıdan öğrenilebilirdi.
+
+**Google girişi.** `GOOGLE_CLIENT_ID` tanımlıysa gerçek doğrulama yapılır
+(imza, issuer, audience, süre). Tanımlı değilse yalnızca geliştirme ortamında
+`demo:<e-posta>[:<ad>]` biçimindeki belirteç kabul edilir. **Üretimde bu akış
+kapalıdır** — yapılandırma olmadan kimlik doğrulamayı atlamak güvenlik açığı
+olurdu.
+
+### 16.4 Erişim kuralları
+
+| İşlem | Ziyaretçi | Üye |
+|---|---|---|
+| Değerleme (`/predict`), açıklama (`/explain`), what-if | ✓ | ✓ |
+| Emsal (`/comparables`), piyasa trendleri (`/market-trends`) | ✓ | ✓ |
+| İlan listeleme ve detay, fırsat vitrini, kıyaslama | ✓ | ✓ |
+| Fiyat önizleme (`/listings/preview-price`) | ✓ | ✓ |
+| İlan oluşturma / güncelleme / silme | ✗ (401) | ✓ yalnızca sahibi |
+| İlan kaydetme (`/saved-listings`) | ✗ (401) | ✓ |
+
+### 16.5 Uç noktalar
+
+**Değerleme**
+- `POST /predict` — nokta tahmini + alt/üst güven aralığı. Eksik teknik alanlar
+  imputer ile doldurulur; görülmemiş markada çökmez, aralık genişler.
+  Her istek `valuation_history` tablosuna yazılır.
+- `POST /predict/what-if` — baz araç + `changes` sözlüğü (km, model_year,
+  damage_record…). `delta_tl` ve `delta_pct` döner.
+- `POST /explain` — SHAP katkıları + sade Türkçe `summary`.
+- `GET /comparables` — aynı marka/model, yakın yıl/km emsalleri (mesafe sıralı).
+- `GET /market-trends` — fiyat istatistikleri, marka/yakıt kırılımı, yıl trendi.
+- `GET /health` — model, veritabanı ve ilan sayısı durumu.
+
+**İlanlar**
+- `POST /listings` — modeli anında çalıştırır; tahmin, aralık, `diff_pct` ve
+  `is_deal` hesaplayıp kaydeder.
+- `PATCH /listings/{id}` — yalnızca sahibi. Fiyat/araç alanı değişirse
+  değerleme **yeniden hesaplanır**.
+- `DELETE /listings/{id}` — yalnızca sahibi; favori kayıtları da silinir.
+- `GET /listings` — `deals_only=true` fırsat vitrini (en ucuz önce),
+  `brand`, `model`, fiyat aralığı, `owner_me` filtreleri.
+- `GET /listings/{id}` — detay + kıyaslama + emsaller + SHAP "neden ucuz/pahalı".
+- `POST /listings/compare` — 2–3 ilanı yan yana; `cheapest_listing_id` ve
+  `best_deal_listing_id` işaretlenir.
+- `POST /listings/preview-price` — kaydetmeden fiyat koçu.
+
+**Favoriler** — `GET/POST/DELETE /saved-listings[/{id}]`.
+
+### 16.6 Fırsat kuralı
+
+`diff_pct = (istenen - tahmin) / tahmin × 100`. Negatif değer, ilanın model
+tahmininden **ucuz** olduğunu gösterir. Fırsat: `diff_pct ≤ -threshold`
+(varsayılan `DEAL_THRESHOLD_PCT=10`).
+
+Seed verisindeki fiyatlar bu kurala göre **gerçekten** üretilir: fırsat
+ilanları tahminin %85'i, normal ilanlar %105'i. Vitrinde elle yazılmış sahte
+bir "fırsat" etiketi yoktur.
+
+### 16.7 Yapılandırma
+
+Tüm ayarlar ortam değişkeni veya `.env` ile verilir (`backend/config.py`):
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///arac_degerleme.db` | Veritabanı bağlantısı |
+| `JWT_SECRET_KEY` | geliştirme anahtarı | **Üretimde değiştirilmeli** |
+| `JWT_EXPIRES_MINUTES` | 10080 (7 gün) | Belirteç ömrü |
+| `GOOGLE_CLIENT_ID` | *(boş)* | Doluysa gerçek Google doğrulaması |
+| `DEAL_THRESHOLD_PCT` | 10.0 | Fırsat eşiği (%) |
+| `ENVIRONMENT` | `development` | `production` demo Google akışını kapatır |
+
+---
+
+## 17. Yol Haritası
 
 | Faz | Kapsam | Durum |
 |---|---|---|
@@ -724,13 +889,52 @@ otomatik olarak açıklar.
 | **2.1** | TÜBİTAK 2209-A gerçek veri seti entegrasyonu ve EDA | **Tamamlandı** |
 | **2.2** | `ml/data_adapter.py`, gerçek veride iş kuralları ve LightGBM modeli (`models/`) | **Tamamlandı** |
 | **2.3** | SHAP açıklama modülü, güven aralığı (konformal), hiperparametre optimizasyonu ve v1/v2 karşılaştırması | **Tamamlandı** |
-| 3 | FastAPI (`/predict`, `/explain`, `/market-trends`), SQLite katmanı, Pydantic şemaları | Planlandı |
+| **3** | FastAPI servisi, SQLite katmanı, kimlik doğrulama (JWT + Google), değerleme/what-if/emsal/ilan/favori uç noktaları, API testleri | **Tamamlandı** |
 | 4 | React arayüzü (Vite), split workspace, SHAP şelale grafiği, emsal tablosu | Planlandı |
-| 5 | Testler, Docker, dağıtım, tez dokümantasyonu | Planlandı |
+| 5 | Docker, dağıtım, tez dokümantasyonu | Planlandı |
 
 ---
 
 ## Geliştirme Günlüğü (Changelog)
+
+### 13 Kasım 2026, Saat 17:30 — Faz 3: FastAPI Servisi ve SQLite Katmanı Tamamlandı
+
+Faz 2.2/2.3 modelleri HTTP üzerinden sunuldu; veritabanı, kimlik doğrulama, ilan yönetimi ve fırsat araçları eklendi.
+
+**Üretilen dosyalar**
+
+| Dosya | İçerik |
+|---|---|
+| `backend/main.py` | Uygulama fabrikası, CORS, `/health`, açılışta tablo + seed |
+| `backend/config.py` | Ortam değişkenleri (JWT, Google, fırsat eşiği, emsal toleransı) |
+| `backend/schemas.py` | Pydantic şemaları (araç, auth, ilan, kıyaslama) |
+| `backend/security.py` | PBKDF2 parola hash, JWT, Google ID token doğrulama |
+| `backend/dependencies.py` | Zorunlu/opsiyonel kimlik bağımlılıkları |
+| `backend/db/models.py` | `users`, `listings`, `saved_listings`, `valuation_history` |
+| `backend/db/database.py` | Engine/oturum, SQLite `foreign_keys=ON` |
+| `backend/db/seed.py` | Idempotent demo verisi (2 kullanıcı, 6 ilan) |
+| `backend/services/valuation.py` | ML köprüsü: tahmin + aralık + SHAP + fırsat kuralı |
+| `backend/services/market.py` | Emsal sorgusu ve piyasa özetleri |
+| `backend/routers/` | `auth`, `valuation`, `listings`, `saved` |
+| `tests/test_phase3_api.py` | 52 API testi |
+
+**Öne çıkan kararlar**
+
+- **Tek ML köprüsü.** Uç noktalar `ml/` sınıflarını doğrudan çağırmaz; `services/valuation.py` üzerinden çağırır. Model/servis önbelleği ve iş kuralları tek yerde.
+- **Değerleme snapshot'ı.** İlan oluşturulduğunda tahmin ve fırsat etiketi **dondurulur**; model güncellenince geçmiş ilanların etiketi sessizce değişmez. Yalnızca fiyat/araç alanı güncellenirse yeniden hesaplanır.
+- **Seed fiyatları modelden türetilir.** Fırsat ilanları tahminin %85'i, normal ilanlar %105'i — vitrindeki fırsatlar kurala gerçekten uyar (%15, %14, %12).
+- **PBKDF2, passlib yerine.** Ek derleme gerektiren bağımlılık getirmeden 600.000 iterasyonlu, sabit zamanlı karşılaştırmalı hashleme.
+- **Kullanıcı numaralandırma koruması.** Olmayan e-posta ile yanlış şifre aynı 401 mesajını döndürür.
+- **Google demo akışı üretimde kapalı.** `GOOGLE_CLIENT_ID` yoksa yalnızca `ENVIRONMENT=development` iken `demo:` belirteçleri kabul edilir.
+- **`EmailStr` `.local` alan adını reddeder.** Geliştirme sırasında testler bu yüzden 422 aldı; e-posta alanları `example.com`'a (RFC 2606 ayrılmış) taşındı.
+
+**Doğrulama**
+
+- `python -m pytest`: **64 test geçiyor** (12 Faz 2.3 + 52 Faz 3).
+- Kapsam: auth (kayıt/giriş/Google/me), ziyaretçi–üye yetki sınırları, ilan CRUD, sahiplik 403'leri, fırsat filtresi ve sıralaması, favori idempotency, CASCADE silme, kıyaslama, fiyat önizleme, seed idempotency, `valuation_history` kaydı.
+- `ruff` ile `backend/` ve `tests/` temiz.
+
+---
 
 ### 13 Kasım 2026, Saat 16:10 — Faz 2.3: Açıklanabilirlik, Belirsizlik ve Optimizasyon Tamamlandı
 
@@ -1006,4 +1210,4 @@ Kaydedilen `best_model.joblib` yeniden yüklenip **ham alanlarla** test edildi:
 
 ---
 
-*Son güncelleme: 13 Kasım 2026, 16:10 — Faz 2.3 tamamlandı (SHAP açıklaması, konformal güven aralığı, hiperparametre optimizasyonu).*
+*Son güncelleme: 13 Kasım 2026, 17:30 — Faz 3 tamamlandı (FastAPI servisi, SQLite, kimlik doğrulama, ilan ve fırsat uç noktaları).*

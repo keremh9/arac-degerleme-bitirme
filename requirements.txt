@@ -25,7 +25,16 @@ fastapi==0.128.8
 uvicorn[standard]==0.31.1
 pydantic==2.12.5
 pydantic-settings==2.16.2
+# E-posta alanlarının (EmailStr) doğrulanması için zorunlu
+email-validator>=2.2.0,<3.0.0
 SQLAlchemy>=2.0.36,<3.0.0
+
+# --- Kimlik doğrulama ---
+# Parola hashleme standart kütüphanedeki PBKDF2 ile yapılır; JWT için PyJWT,
+# Google ID token doğrulaması için google-auth gerekir.
+PyJWT>=2.8.0,<3.0.0
+google-auth>=2.35.0,<3.0.0
+httpx>=0.27.0,<1.0.0
 
 # --- Geliştirme / kalite ---
 pytest>=8.3.0,<9.0.0

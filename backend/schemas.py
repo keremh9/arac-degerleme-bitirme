@@ -1,0 +1,296 @@
+"""API istek/yanıt şemaları (Pydantic v2).
+
+Şemalar üç gruba ayrılır: araç girdisi (modelin beklediği ham alanlar),
+kimlik doğrulama ve ilan/servis yanıtları.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+# ---------------------------------------------------------------------------
+# Araç girdisi
+# ---------------------------------------------------------------------------
+class VehicleInput(BaseModel):
+    """Modelin ham girdisi. Sayısal teknik alanlar opsiyoneldir.
+
+    Eksik bırakılan teknik alanlar modelde imputer ile doldurulur; bu yüzden
+    zorunlu tutulmazlar. Marka/model/yıl/km ise kimlik ve değerin temelidir.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    brand: str = Field(min_length=1, max_length=100, examples=["Volkswagen"])
+    model: str = Field(min_length=1, max_length=150, examples=["Golf"])
+    model_year: float = Field(ge=1950, le=2030, examples=[2021])
+    km: float = Field(ge=0, le=2_000_000, examples=[60000])
+
+    engine_cc: float | None = Field(default=None, ge=0, le=10_000)
+    engine_power_hp: float | None = Field(default=None, ge=0, le=2_500)
+    door_count: float | None = Field(default=None, ge=0, le=10)
+    equipment: str | None = Field(default=None, max_length=255)
+    fuel_type: str | None = Field(default=None, max_length=50)
+    transmission: str | None = Field(default=None, max_length=50)
+    body_type: str | None = Field(default=None, max_length=50)
+    color: str | None = Field(default=None, max_length=50)
+    city: str | None = Field(default=None, max_length=80)
+    seller_type: str | None = Field(default=None, max_length=50)
+    drive_type: str | None = Field(default=None, max_length=50)
+
+    damage_record: int = Field(default=0, ge=0, le=1)
+    damage_unspecified: int = Field(default=0, ge=0, le=1)
+
+    @field_validator("brand", "model", "equipment", "fuel_type", "transmission",
+                     "body_type", "color", "city", "seller_type", "drive_type")
+    @classmethod
+    def _strip_text(cls, value: str | None) -> str | None:
+        """Metin alanlarını temizler; boş metin "yok" sayılır."""
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
+
+    def to_model_dict(self) -> dict[str, Any]:
+        """Modelin beklediği düz sözlüğe çevirir."""
+        return self.model_dump()
+
+
+class PredictionRequest(VehicleInput):
+    """`/predict` ve `/explain` istek gövdesi."""
+
+    coverage: float | None = Field(default=None, ge=0.5, le=0.99)
+
+
+class WhatIfRequest(BaseModel):
+    """`/predict/what-if`: baz araç + değiştirilen senaryo alanları."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base: VehicleInput
+    changes: dict[str, Any] = Field(
+        description="Baz araçta değiştirilecek alanlar (örn. km, model_year, damage_record)"
+    )
+
+    @field_validator("changes")
+    @classmethod
+    def _known_fields_only(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Yalnızca araç şemasında tanımlı alanlar değiştirilebilir."""
+        allowed = set(VehicleInput.model_fields)
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"Bilinmeyen senaryo alanları: {sorted(unknown)}")
+        return value
+
+
+# ---------------------------------------------------------------------------
+# Kimlik doğrulama
+# ---------------------------------------------------------------------------
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str | None = Field(default=None, max_length=200)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class GoogleLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id_token: str = Field(min_length=1, description="Google ID token (veya geliştirme demo belirteci)")
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    full_name: str | None
+    is_active: bool
+    created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: UserOut
+
+
+# ---------------------------------------------------------------------------
+# Değerleme yanıtları
+# ---------------------------------------------------------------------------
+class ValuationOut(BaseModel):
+    prediction: float
+    lower: float
+    upper: float
+    coverage: float
+    novelty_score: float
+    notes: list[str] = Field(default_factory=list)
+
+
+class PredictionResponse(BaseModel):
+    valuation: ValuationOut
+    vehicle: dict[str, Any]
+
+
+class WhatIfResponse(BaseModel):
+    base: ValuationOut
+    scenario: ValuationOut
+    changed_fields: dict[str, Any]
+    delta_tl: float
+    delta_pct: float
+    summary: str
+
+
+class FeatureFactor(BaseModel):
+    feature: str
+    label: str
+    value: Any = None
+    contribution: float
+
+
+class ExplanationResponse(BaseModel):
+    prediction: float
+    base_value: float
+    factors: list[FeatureFactor]
+    top_positive: list[FeatureFactor]
+    top_negative: list[FeatureFactor]
+    total_positive: float
+    total_negative: float
+    additivity_error: float
+    summary: str
+
+
+# ---------------------------------------------------------------------------
+# İlanlar
+# ---------------------------------------------------------------------------
+class ListingCreate(VehicleInput):
+    """İlan oluşturma gövdesi: araç özellikleri + satıcının fiyatı."""
+
+    asking_price: float = Field(gt=0, le=100_000_000, examples=[1_450_000])
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    photo_url: str | None = Field(default=None, max_length=500)
+
+
+class ListingUpdate(BaseModel):
+    """Kısmi güncelleme. Verilmeyen alanlar değişmez."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asking_price: float | None = Field(default=None, gt=0, le=100_000_000)
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    photo_url: str | None = Field(default=None, max_length=500)
+    km: float | None = Field(default=None, ge=0, le=2_000_000)
+    model_year: float | None = Field(default=None, ge=1950, le=2030)
+    damage_record: int | None = Field(default=None, ge=0, le=1)
+    damage_unspecified: int | None = Field(default=None, ge=0, le=1)
+    is_active: bool | None = None
+
+
+class PricePreviewRequest(VehicleInput):
+    """`/listings/preview-price`: kaydetmeden hızlı fiyat koçu."""
+
+    asking_price: float | None = Field(default=None, gt=0, le=100_000_000)
+
+
+class ListingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner_id: int
+    brand: str
+    model: str
+    model_year: float
+    km: float
+    engine_cc: float | None
+    engine_power_hp: float | None
+    door_count: float | None
+    equipment: str | None
+    fuel_type: str | None
+    transmission: str | None
+    body_type: str | None
+    color: str | None
+    city: str | None
+    seller_type: str | None
+    drive_type: str | None
+    damage_record: int
+    damage_unspecified: int
+    title: str | None
+    description: str | None
+    photo_url: str | None
+    asking_price: float
+    predicted_price: float
+    lower_bound: float
+    upper_bound: float
+    diff_pct: float
+    is_deal: bool
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ListingWithMeta(ListingOut):
+    """İlan + kullanıcıya özel meta (favori durumu)."""
+
+    is_saved: bool = False
+    owner_email: str | None = None
+
+
+class PricePreviewOut(BaseModel):
+    valuation: ValuationOut
+    diff_pct: float | None
+    is_deal: bool | None
+    deal_threshold_pct: float
+    summary: str
+
+
+class ListingDetailOut(ListingWithMeta):
+    comparison: dict[str, Any]
+    comparables: list[dict[str, Any]]
+    explanation: ExplanationResponse
+    reason_summary: str
+
+
+class ListingCompareRequest(BaseModel):
+    listing_ids: list[int] = Field(min_length=2, max_length=3)
+
+
+class ListingCompareOut(BaseModel):
+    items: list[dict[str, Any]]
+    cheapest_listing_id: int | None
+    best_deal_listing_id: int | None
+    summary: str
+
+
+class SavedListingOut(BaseModel):
+    listing: ListingOut
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Piyasa / sağlık
+# ---------------------------------------------------------------------------
+class HealthOut(BaseModel):
+    status: str
+    environment: str
+    model_loaded: bool
+    database_ok: bool
+    listing_count: int
+    version: str
+
+
+class DetailMessage(BaseModel):
+    detail: str
