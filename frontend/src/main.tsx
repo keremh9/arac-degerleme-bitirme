@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import { App } from './App'
 import { SessionProvider } from './state/session'
+import { ThemeProvider } from './state/theme'
 import './styles/index'
 
 const container = document.getElementById('root')
@@ -12,8 +13,10 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <SessionProvider>
-      <App />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
+    </ThemeProvider>
   </StrictMode>,
 )

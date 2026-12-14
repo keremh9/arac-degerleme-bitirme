@@ -10,6 +10,10 @@
 
    Tipografi: yalnızca Inter. Başka font ailesi yüklenmez.
    Tüm sayısal değerlerde tabular-nums zorunludur.
+
+   Gece modu: aşağıdaki `[data-theme='dark']` bloğu yalnızca **renk**
+   belirteçlerini ezer. Ölçü, tipografi, aralık ve hareket belirteçleri tek
+   yerde kalır; bileşen stilleri iki temada da aynı dosyadır.
    =========================================================================== */
 
 :root {
@@ -32,6 +36,10 @@
   --line-strong: #94a3b8;
   /* Form denetimi sınırı: zeminde 3,2:1, beyazda 3,4:1 (WCAG 1.4.11). */
   --control-line: #7d8da3;
+  /* Üst çubuk yüzeyi ve alt çizgisi. Aydınlıkta kart yüzeyiyle aynıdır;
+     gece modunda çubuk ayrı bir koyu lacivert katman olur. */
+  --header-bg: #ffffff;
+  --header-line: #cbd5e1;
 
   /* --- Metin ------------------------------------------------------------ */
   --ink: #0f172a;
@@ -42,6 +50,21 @@
      beyazda 6,92:1. --ink-muted'tan hâlâ bir kademe açıktır, hiyerarşi korunur. */
   --ink-faint: #4b5b71;
   --ink-inverse: #ffffff;
+  /* --on-solid: dolu (lacivert, kehribar, kırmızı, yeşil) zemin üzerindeki
+     yazı. Aydınlıkta da gece modunda da bu zeminler koyudur → beyaz. */
+  --on-solid: #ffffff;
+  /* --ink-solid / --ink-solid-text: "ters" dolu yüzey (adım rozeti, yöntem
+     numarası, kolon numarası). Aydınlıkta koyu kutu + beyaz yazı; gece
+     modunda açık kutu + koyu yazı. Rol tabanlı olduğu için tema döner. */
+  --ink-solid: #0f172a;
+  --ink-solid-text: #ffffff;
+  /* Fotoğraf üzerindeki açık rozetler: iki temada da fotoğrafın üstünde
+     durdukları için sabit açık zemin + koyu yazı. */
+  --media-chip: rgba(255, 255, 255, 0.94);
+  --media-chip-hover: #ffffff;
+  --media-chip-ink: #0f172a;
+  /* İskelet parıltısının orta durağı. */
+  --skeleton-mid: #e8eef5;
 
   /* --- Marka: kehribar -------------------------------------------------- */
   /* --brand: çizgi, vurgu, büyük metin. */
@@ -63,10 +86,16 @@
   --positive: #15803d;
   --positive-wash: #f0fdf4;
   --positive-line: #bbf7d0;
+  /* Dolu durum rozetlerinin (ilan fiyat etiketi vb.) zemini ve yazısı:
+     iki temada da koyu zemin + beyaz yazı olarak kalır. */
+  --positive-solid: #15803d;
+  --positive-ink: #14532d;
 
   --negative: #b91c1c;
   --negative-wash: #fef2f2;
   --negative-line: #fecaca;
+  --negative-solid: #b91c1c;
+  --negative-ink: #7f1d1d;
 
   /* --- Fiyat baremi (5 kademe) ------------------------------------------ */
   /* Düşükten yükseğe okunur bir renk geçişi: yeşil → lacivert → kırmızı.
@@ -145,6 +174,106 @@
   --control-height-sm: 34px;
   --focus-width: 2px;
   --focus-offset: 2px;
+}
+
+/* ===========================================================================
+   GECE MODU
+   ---------------------------------------------------------------------------
+   `document.documentElement[data-theme='dark']` ile devreye girer (bkz.
+   `src/state/theme.tsx`). Yalnızca renk belirteçleri ezilir.
+
+   Ölçüm notu (WCAG bağıl parlaklık):
+     --ink        #F8FAFC → zeminde 18,6:1 / kartta 17,0:1
+     --ink-soft   #E2E8F0 → 15,8 / 14,4
+     --ink-muted  #CBD5E1 → 13,1 / 12,0
+     --ink-faint  #94A3B8 → 7,6 / 6,9 / çökük zeminde 5,7  (eşik 4,5)
+     --brand      #D97706 → 6,1 / 5,6 / çökük zeminde 4,6
+     --brand-deep #FBBF24 → 11,6 / 10,6  (koyu zeminde *açık* kehribar okunur)
+     --positive   #4ADE80 → 10,2 · --negative #F87171 → 6,4
+   `--brand-strong` dolgu olarak kalır (beyaz metinle 5,0:1); koyu zeminde
+   metin/ikon olarak kullanılmaz (3,5:1).
+
+   Fiyat baremi (--band-1..5) rapor ekranında **değişmez**: beş renk koyu
+   kart üzerinde de ayırt edilir ve lacivert kademe beyaz yazıyla 10,4:1
+   verir. Baremin tek kaynağı :root bloğudur.
+   =========================================================================== */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* --- Zemin ve yüzeyler ------------------------------------------------ */
+  --ground: #090d16;
+  --ground-deep: #1e293b;
+  --panel: #111827;
+  --panel-sunken: #1a2435;
+
+  /* --- Çerçeve ---------------------------------------------------------- */
+  --line: #1e293b;
+  /* Dekoratif çizgi kart yüzeyinden ayrışmalı: 1,7:1 bant sınırı yeterli;
+     çökük zeminde de görünür kalsın diye #334155. */
+  --line-strong: #334155;
+  /* Form denetimi sınırı: kartta 5,2:1 (WCAG 1.4.11 eşiği 3:1). */
+  --control-line: #7d8da3;
+  --header-bg: #0b1120;
+  --header-line: #334155;
+
+  /* --- Metin ------------------------------------------------------------ */
+  --ink: #f8fafc;
+  --ink-soft: #e2e8f0;
+  --ink-muted: #cbd5e1;
+  /* En koyu zemin --ground-deep (#1E293B): 5,7:1. Zeminde 7,6:1. */
+  --ink-faint: #94a3b8;
+  --ink-inverse: #f8fafc;
+  /* Gece modunda ters yüzey açığa döner. */
+  --ink-solid: #e2e8f0;
+  --ink-solid-text: #0f172a;
+  /* Fotoğraf rozetleri: fotoğrafın üstünde durdukları için aydınlık kalır;
+     gece modunda biraz kırılır ki göz yormasın. */
+  --media-chip: rgba(248, 250, 252, 0.92);
+  --media-chip-hover: #f8fafc;
+  --media-chip-ink: #0f172a;
+  --skeleton-mid: #263349;
+
+  /* --- Marka: kehribar -------------------------------------------------- */
+  --brand: #d97706;
+  --brand-strong: #b45309;
+  /* "deep" koyu zeminde *daha açık* olmalı: metin kehribarı. */
+  --brand-deep: #fbbf24;
+  /* Yıkanmış kehribar zemin: koyu kahve, #FBBF24 metinle 9,9:1. */
+  --brand-wash: #2a1c05;
+  --brand-line: #7c4a09;
+
+  /* --- Lacivert hero ---------------------------------------------------- */
+  /* Hero zemini geceden bir kademe ayrışır (1,24:1) ki blok okunsun. */
+  --navy: #16233b;
+  --navy-soft: #1c2b45;
+  --navy-muted: #94a3b8;
+  --navy-line: #334155;
+
+  /* --- Durum ------------------------------------------------------------ */
+  /* Koyu zeminde metin/ikon ucu açılır; yıkanmış zeminler koyu yeşil/kırmızı
+     olur ki üzerindeki açık metin 8-9:1 versin. */
+  --positive: #4ade80;
+  --positive-wash: #12271c;
+  --positive-line: #1e4a33;
+  --positive-solid: #15803d;
+  --positive-ink: #86efac;
+
+  --negative: #f87171;
+  --negative-wash: #2a1414;
+  --negative-line: #5b2b2b;
+  --negative-solid: #b91c1c;
+  --negative-ink: #fca5a5;
+
+  /* --- Gölge: gece modunda çerçeve yeterli, gölge daha da yumuşak -------- */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Seçim vurgusu: kehribar yıkama üzerinde açık kehribar. */
+:root[data-theme='dark'] ::selection {
+  background: var(--brand-wash);
+  color: #fde68a;
 }
 
 /* ===========================================================================

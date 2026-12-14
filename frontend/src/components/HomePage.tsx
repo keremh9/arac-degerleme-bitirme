@@ -368,7 +368,7 @@ function BrandCard({ brand, onPick }: { brand: PopularBrand; onPick: () => void 
       aria-label={`${brand.label} markasıyla değerleme başlat`}
     >
       <span className="brand-card-logo" aria-hidden="true">
-        <BrandLogo brand={brand.key} size={30} />
+        <BrandLogo brand={brand.key} size={36} />
       </span>
       <span className="brand-card-name">{brand.label}</span>
       <span className="brand-card-action">

@@ -5,6 +5,7 @@
 //
 //   İlanlar   → herkese açık vitrin (#/ilanlar)
 //   İlan Ver  → kehribar vurgulu; giriş yoksa önce üye penceresi açılır
+//   Tema      → ay/güneş düğmesi; aydınlık ↔ gece modu (seçim kalıcı)
 //   Hesap     → ziyaretçi: "Giriş Yap / Üye Ol"
 //               üye     : yalnızca kullanıcının adı + aşağı ok; üzerine
 //                         gelindiğinde/tıklandığında açılır menü çıkar:
@@ -20,6 +21,7 @@ import type { Step } from '../lib/flow'
 import { isFlowStep } from '../lib/flow'
 import type { User } from '../api/types'
 import { headerName } from '../state/session'
+import { useTheme } from '../state/theme'
 import { Logo } from './ui'
 
 export interface HeaderProps {
@@ -135,6 +137,8 @@ export function Header({
 
           <span className="header-divider" aria-hidden="true" />
 
+          <ThemeToggle />
+
           {user ? (
             <AccountMenu
               user={user}
@@ -153,6 +157,53 @@ export function Header({
         </div>
       </div>
     </header>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Tema düğmesi
+// ---------------------------------------------------------------------------
+// Ay / güneş ikonu: hangi temaya geçileceğini değil, **şu anki** temayı
+// gösterir (gece modunda ay). Erişilebilir ad `<html data-theme>` ile birlikte
+// güncellenir; `aria-pressed` gece modunun açık olduğunu bildirir.
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme()
+  const dark = theme === 'dark'
+
+  return (
+    <button
+      type="button"
+      className="btn btn-sm theme-toggle"
+      onClick={toggleTheme}
+      aria-label="Tema değiştir"
+      aria-pressed={dark}
+      title={dark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
+    >
+      {dark ? (
+        // Ay: gece modu etkin.
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path
+            d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.9 8.9 0 1 0 11.1 11.1Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : (
+        // Güneş: aydınlık mod etkin.
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <path
+            d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+    </button>
   )
 }
 
