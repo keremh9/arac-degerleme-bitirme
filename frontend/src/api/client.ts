@@ -1,8 +1,9 @@
-// API çağrılarının tek çıkış noktası: adres birleştirme ve hata çevirisi.
+// API çağrılarının tek çıkış noktası: adres birleştirme, kimlik başlığı ve
+// hata çevirisi.
 //
-// Bu fazda üyelik, ilan ve favori uç noktaları arayüzden çağrılmaz; backend'de
-// kodları durur (Faz 2'de üyelikle birlikte bağlanacak). Arayüz yalnızca
-// değerleme, katalog, emsal ve piyasa uç noktalarını kullanır.
+// Kimlik: giriş yapan kullanıcının JWT'si `session` modülünde tutulur; burada
+// yalnızca "şu anki belirteç" okunur. Böylece her çağrı kendi başlığını
+// taşımak zorunda kalmaz.
 
 import type {
   CatalogList,
@@ -12,10 +13,20 @@ import type {
   ComparableResponse,
   Explanation,
   GiderOzeti,
+  Listing,
+  ListingCreateBody,
+  ListingDetail,
+  ListingWithMeta,
+  LoginBody,
   MarketTrends,
   PredictionResponse,
   PredictBody,
+  RegisterBody,
+  SavedListing,
+  TokenResponse,
+  User,
 } from './types'
+import { getToken } from '../state/session'
 
 // Geliştirme sunucusunda Vite proxy'si `/api` önekini kırpıp FastAPI'ye
 // yönlendirir. Üretimde tersine vekil aynı işi yapar; farklı bir adres
@@ -119,17 +130,24 @@ async function toApiError(response: Response): Promise<ApiError> {
 // Temel istek
 // ---------------------------------------------------------------------------
 interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  /** multipart/form-data gövdesi; verilirse `body` yok sayılır. */
+  form?: FormData
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, signal } = options
+  const { method = 'GET', body, signal, form } = options
 
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
+  }
+  // Belirteç varsa her istekte gönderilir; ziyaretçide başlık eklenmez.
+  const token = getToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
   }
 
   let response: Response
@@ -138,7 +156,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       method,
       headers,
       signal,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
@@ -207,4 +225,69 @@ export const catalogApi = {
 // --- Piyasa ----------------------------------------------------------------
 export const marketApi = {
   trends: (signal?: AbortSignal) => request<MarketTrends>('/market-trends', { signal }),
+}
+
+// --- Üyelik ----------------------------------------------------------------
+export const authApi = {
+  register: (body: RegisterBody) =>
+    request<TokenResponse>('/auth/register', { method: 'POST', body }),
+
+  login: (body: LoginBody) =>
+    request<TokenResponse>('/auth/login', { method: 'POST', body }),
+
+  me: (signal?: AbortSignal) => request<User>('/auth/me', { signal }),
+}
+
+// --- İlanlar ---------------------------------------------------------------
+export const listingsApi = {
+  /** Ziyaretçiye açık vitrin; giriş yapmışsa "kaydedildi mi" bilgisi de gelir. */
+  list: (
+    params: { owner_me?: boolean; limit?: number; offset?: number } = {},
+    signal?: AbortSignal,
+  ) => request<ListingWithMeta[]>(`/listings${query(params)}`, { signal }),
+
+  detail: (id: number, signal?: AbortSignal) =>
+    request<ListingDetail>(`/listings/${id}`, { signal }),
+
+  /**
+   * Fotoğrafları yükler ve ilana bağlanacak URL listesini döndürür.
+   * Dosyalar multipart/form-data ile `files` alanında gönderilir.
+   */
+  uploadPhotos: async (files: File[], signal?: AbortSignal) => {
+    const form = new FormData()
+    for (const file of files) {
+      form.append('files', file, file.name)
+    }
+    return request<string[]>('/listings/upload-photos', {
+      method: 'POST',
+      form,
+      signal,
+    })
+  },
+
+  create: (body: ListingCreateBody) =>
+    request<ListingWithMeta>('/listings', { method: 'POST', body }),
+
+  remove: (id: number) => request<void>(`/listings/${id}`, { method: 'DELETE' }),
+}
+
+// --- Kaydedilenler ---------------------------------------------------------
+export const savedApi = {
+  list: (signal?: AbortSignal) => request<SavedListing[]>('/saved-listings', { signal }),
+
+  save: (listingId: number) =>
+    request<SavedListing>(`/saved-listings/${listingId}`, { method: 'POST' }),
+
+  remove: (listingId: number) =>
+    request<void>(`/saved-listings/${listingId}`, { method: 'DELETE' }),
+}
+
+/** İlanın fiyat durumu etiketi (kart ve detayda ortak). */
+export function priceStatus(listing: Pick<Listing, 'is_deal' | 'diff_pct'>): {
+  label: string
+  tone: 'deal' | 'fair' | 'high'
+} {
+  if (listing.is_deal) return { label: 'Piyasa Altı Fırsat', tone: 'deal' }
+  if (listing.diff_pct > 5) return { label: 'Piyasa Üstü', tone: 'high' }
+  return { label: 'Piyasa Değerinde', tone: 'fair' }
 }

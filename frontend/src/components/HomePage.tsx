@@ -31,7 +31,13 @@ const BAND_DEFINITIONS = [
   { label: 'Yüksek', low: 1.45, high: 2.0, weight: 0.45 },
 ] as const
 
-export function HomePage({ onStart }: { onStart: () => void }) {
+export function HomePage({
+  onStart,
+  onBrowseListings,
+}: {
+  onStart: () => void
+  onBrowseListings: () => void
+}) {
   const [trends, setTrends] = useState<MarketTrends | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -103,6 +109,9 @@ export function HomePage({ onStart }: { onStart: () => void }) {
             <div className="hero-actions">
               <button type="button" className="btn btn-primary btn-lg" onClick={onStart}>
                 Aracını Değerle
+              </button>
+              <button type="button" className="btn btn-lg" onClick={onBrowseListings}>
+                İlanlara Göz At
               </button>
               <span className="tag tag-ink">3 adım · üyeliksiz · ücretsiz</span>
             </div>

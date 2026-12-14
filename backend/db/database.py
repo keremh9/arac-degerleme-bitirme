@@ -69,8 +69,45 @@ def get_db() -> Iterator[Session]:
 
 
 def init_db() -> None:
-    """Tabloları oluşturur (varsa dokunmaz)."""
-    Base.metadata.create_all(bind=get_engine())
+    """Tabloları oluşturur (varsa dokunmaz) ve hafif göçleri uygular."""
+    engine = get_engine()
+    Base.metadata.create_all(bind=engine)
+    _apply_light_migrations(engine)
+
+
+# Faz 2 ile eklenen sütunlar. ``create_all`` yalnızca **yeni** tabloları kurar;
+# mevcut bir SQLite dosyasına sütun eklemez. Bu yüzden eksik sütunlar burada
+# güvenli biçimde (ALTER TABLE ... ADD COLUMN) eklenir: mevcut satırlar
+# korunur, varsayılanı NULL olur ve işlem birden çok kez çalıştırılabilir.
+_ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "listings": [("photo_urls", "TEXT")],
+}
+
+
+def _table_columns(engine: Engine, table: str) -> set[str]:
+    """Mevcut tablonun sütun adlarını okur."""
+    with engine.connect() as connection:
+        rows = connection.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
+    return {str(row[1]) for row in rows}
+
+
+def _apply_light_migrations(engine: Engine) -> None:
+    """Eksik sütunları ekler. Yalnızca SQLite için gereklidir."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    for table, columns in _ADDED_COLUMNS.items():
+        existing = _table_columns(engine, table)
+        if not existing:  # tablo yoksa create_all zaten kurmuştur
+            continue
+        for column, sql_type in columns:
+            if column in existing:
+                continue
+            with engine.begin() as connection:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"
+                )
+            logger.info("Göç uygulandı: %s.%s sütunu eklendi.", table, column)
 
 
 def reset_engine() -> None:

@@ -89,3 +89,9 @@ desktop.ini
 # ---------------------------------------------------------------------------
 evren-claude.bat
 MEZUNİYET PROJESİ RAPORU.pdf
+
+# ---------------------------------------------------------------------------
+# Yüklenen ilan fotoğrafları (kullanıcı verisi, depoya girmez)
+# ---------------------------------------------------------------------------
+backend/uploads/*
+!backend/uploads/.gitkeep

@@ -7,7 +7,7 @@
 //   * PriceCoach  — kullanıcının fiyatını konformal aralıkla karşılaştırır
 //   * ExpenseCard — 2026 gider/vergi özetini tablo olarak gösterir
 
-import { useDeferredValue, useState } from 'react'
+import { useState } from 'react'
 
 import type {
   ComparableResponse,
@@ -25,6 +25,7 @@ import {
   formatYear,
 } from '../lib/format'
 import { teknikGorunum } from '../lib/flow'
+import { PriceCoachHint, parsePrice } from './PriceCoachHint'
 import { ErrorState, SkeletonBlock } from './ui'
 
 // ---------------------------------------------------------------------------
@@ -35,11 +36,13 @@ export function ReportStrip({
   km,
   hasDamage,
   onEdit,
+  onCreateListing,
 }: {
   selection: VehicleSelection
   km: number
   hasDamage: boolean
   onEdit: () => void
+  onCreateListing: () => void
 }) {
   return (
     <div className="report-strip">
@@ -81,9 +84,14 @@ export function ReportStrip({
         </div>
       </div>
 
-      <button type="button" className="btn" onClick={onEdit}>
-        Bilgileri Düzenle
-      </button>
+      <div className="report-strip-actions">
+        <button type="button" className="btn" onClick={onEdit}>
+          Bilgileri Düzenle
+        </button>
+        <button type="button" className="btn btn-primary" onClick={onCreateListing}>
+          Bu Aracı İlan Olarak Yayınla
+        </button>
+      </div>
     </div>
   )
 }
@@ -449,10 +457,6 @@ function PriceCoachInput({
   prefix: string
 }) {
   const [text, setText] = useState('')
-  const deferred = useDeferredValue(text)
-
-  const parsed = parsePrice(deferred)
-  const verdict = parsed === null ? null : compareToBand(parsed, lower, upper)
 
   return (
     <>
@@ -472,64 +476,21 @@ function PriceCoachInput({
         </div>
       </div>
 
-      {verdict ? (
-        <div className="coach-result" aria-live="polite">
-          <p className="coach-verdict" data-tone={verdict.tone}>
-            {verdict.message}
-          </p>
-          <p className="coach-hint">
-            {prefix} için modelin %80 konformal aralığı{' '}
-            <strong className="num">
-              {formatPrice(lower)} – {formatPrice(upper)}
-            </strong>
-            , net tahmin <strong className="num">{formatPrice(prediction)}</strong>. Bu bir
-            pazarlık referansıdır; resmî ekspertiz veya yatırım tavsiyesi değildir.
-          </p>
-        </div>
-      ) : (
+      {parsePrice(text) === null ? (
         <p className="coach-hint" style={{ marginTop: 'var(--space-4)' }}>
           Fiyat girdiğinizde modelin güven aralığına göre bir yorum göreceksiniz.
         </p>
+      ) : (
+        <PriceCoachHint
+          text={text}
+          lower={lower}
+          upper={upper}
+          prediction={prediction}
+          prefix={prefix}
+        />
       )}
     </>
   )
-}
-
-function parsePrice(text: string): number | null {
-  const cleaned = text.replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
-  if (!cleaned) return null
-  const value = Number(cleaned)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return value
-}
-
-interface Verdict {
-  tone: 'inside' | 'high' | 'low'
-  message: string
-}
-
-// Koç yorumu tamamen konformal aralık üzerinden üretilir; sabit eşik yoktur.
-function compareToBand(price: number, lower: number, upper: number): Verdict {
-  if (price >= lower && price <= upper) {
-    return {
-      tone: 'inside',
-      message: 'Piyasa aralığında. Bu fiyat modelin %80 güven aralığının içinde kalıyor.',
-    }
-  }
-
-  if (price > upper) {
-    const overPct = ((price - upper) / upper) * 100
-    return {
-      tone: 'high',
-      message: `Aralığın %${overPct.toFixed(1).replace('.', ',')} üzerinde. Bu fiyattan satış süresi uzayabilir.`,
-    }
-  }
-
-  const underPct = ((lower - price) / lower) * 100
-  return {
-    tone: 'low',
-    message: `Aralığın %${underPct.toFixed(1).replace('.', ',')} altında. Bu fiyatta araç hızlı satılabilir.`,
-  }
 }
 
 // ---------------------------------------------------------------------------

@@ -8,12 +8,17 @@ Araç Değer, TÜBİTAK 2209-A kapsamında açık kaynak olarak yayımlanmış 1
 
 ## Proje Özeti
 
-Platform, ikinci el araç alım–satımında fiyatın **neden** oluştuğunu ve işlemin **toplam maliyetini** birlikte gösteren dört adımlı bir akış sunar:
+Platform, ikinci el araç alım–satımında fiyatın **neden** oluştuğunu ve işlemin **toplam maliyetini** birlikte gösteren dört adımlı bir değerleme akışı ve bu akışın üzerine kurulu bir **ilan vitrini** sunar:
 
 1. **Açılış ve Piyasa Nabzı** — gerçek veri setinden beslenen dört gösterge kartı (analiz edilen ilan sayısı, model doğruluğu, kapsanan marka/model sayısı, Türkiye geneli medyan piyasa değeri) ve metodoloji bilgilendirmesi.
 2. **Araç Seçimi** — veri setinden türetilmiş hiyerarşik katalog üzerinden Marka → Model → Yıl → Paket seçimi. Serbest metin girişi kapalıdır; seçim yalnızca katalogdan yapılır.
 3. **Kilometre ve Ağır Hasar** — 0–400.000 km arası kaydırmalı kilometre seçimi ve ağır hasar kaydı beyanı.
 4. **Sonuç ve Analiz Raporu** — net piyasa değeri, konformal güven aralığı, beş bantlı gösterge, SHAP karar analizi, emsal karşılaştırması, fiyat koçu ve 2026 gider/vergi özeti.
+
+Bunlara ek olarak üyelik tabanlı iki sayfa bulunur:
+
+- **İlanlar Vitrini** (`#/ilanlar`) — üyelerin yayımladığı gerçek fotoğraflı ilanların üç kolonlu vitrini, ilan detayı, kaydetme ve ilan silme.
+- **İlan Ver** (`#/ilan-ver`) — seçilen aracın bilgileri ve model tahmini hazır gelir; satıcı başlık, serbest açıklama, istenen fiyat, il ve gerçek fotoğrafları ekleyerek ilanı yayımlar.
 
 Rapor üretilirken hiçbir tutar tahmin edilmez veya uydurulmaz: tüm vergi ve masraf kalemleri `backend/data/tarifeler_2026.json` dosyasındaki resmî tarifelerden, deterministik Python fonksiyonlarıyla hesaplanır.
 
@@ -106,39 +111,54 @@ arac-degerleme-bitirme/
 │   ├── routers/
 │   │   ├── valuation.py            /predict, /explain, /catalog, /expenses,
 │   │   │                           /comparables, /market-trends
-│   │   ├── auth.py                 /auth/*  (Faz 2 için hazır, arayüzde pasif)
-│   │   ├── listings.py             /listings/*  (Faz 2 için hazır, pasif)
-│   │   └── saved.py                /saved-listings/*  (Faz 2 için hazır, pasif)
+│   │   ├── auth.py                 /auth/*  (kayıt, giriş, oturum bilgisi)
+│   │   ├── listings.py             /listings/*  (ilan oluşturma, listeleme,
+│   │   │                           silme, fotoğraf yükleme)
+│   │   └── saved.py                /saved-listings/*  (ilan kaydetme)
 │   ├── services/
 │   │   ├── valuation.py            Model yükleme, tahmin, aralık
 │   │   ├── catalog.py              Hiyerarşik katalog (Marka→Model→Yıl→Paket)
 │   │   ├── expenses.py             2026 gider/vergi hesabı (deterministik)
+│   │   ├── uploads.py              Fotoğraf doğrulama, kaydetme, silme
 │   │   └── market.py               Piyasa özeti ve trendler
 │   ├── db/
-│   │   ├── database.py             Motor ve oturum fabrikası
+│   │   ├── database.py             Motor, oturum fabrikası ve hafif göçler
 │   │   ├── models.py               SQLAlchemy modelleri
 │   │   └── seed.py                 Yalnızca demo kullanıcı; sahte ilan yok
+│   ├── uploads/                    Yüklenen ilan fotoğrafları (depoya eklenmez)
+│   │   └── listings/               UUID adlı gerçek fotoğraf dosyaları
 │   └── data/
 │       ├── tarifeler_2026.json     2026 resmî noter/MTV/sigorta tarifeleri
 │       └── ek_katalog.json         Veri setinde bulunmayan popüler modeller
 │
 ├── frontend/                       React + TypeScript + Vite
 │   └── src/
-│       ├── App.tsx                 Hash tabanlı 4 sayfa yönlendirme, akış durumu
+│       ├── App.tsx                 Hash tabanlı sayfa yönlendirme, akış durumu
 │       ├── api/
 │       │   ├── client.ts           API istemcisi, hata normalizasyonu
 │       │   └── types.ts            Backend şemasının TS karşılıkları
+│       ├── state/
+│       │   └── session.tsx         Oturum bağlamı, JWT saklama
 │       ├── components/
-│       │   ├── Header.tsx          Logo, adım göstergesi, pasif "Üye Girişi"
+│       │   ├── Header.tsx          Logo, adım göstergesi, İlanlar / İlan Ver,
+│       │   │                       üye alanı (giriş, ilanlarım, çıkış)
 │       │   ├── HomePage.tsx        Sayfa 1 — açılış ve piyasa nabzı
 │       │   ├── SelectPage.tsx      Sayfa 2 — 4 kolonlu katalog seçimi
 │       │   ├── KmDamagePage.tsx    Sayfa 3 — kilometre ve hasar
 │       │   ├── ReportPage.tsx      Sayfa 4 — rapor akışı ve veri çekme
 │       │   ├── ReportParts.tsx     Değer kartı, SHAP, emsal, koç, gider tablosu
+│       │   ├── AuthModal.tsx       Giriş / üye ol penceresi (İlan Ver için uyarı)
+│       │   ├── Modal.tsx           Erişilebilir ortak pencere (ESC, odak tuzağı)
+│       │   ├── CreateListingPage.tsx  İlan verme formu ve yayımlama
+│       │   ├── ListingsPage.tsx    İlanlar vitrini ve ilan detayı
+│       │   ├── VehiclePicker.tsx   İlan formu için katalog seçimi
+│       │   ├── PhotoUploader.tsx   Gerçek fotoğraf yükleme, kapak, silme
+│       │   ├── PriceCoachHint.tsx  Fiyat koçu ve piyasa etiketi
 │       │   ├── Footer.tsx          Kaynak ve yasal bilgilendirme
 │       │   └── ui.tsx              Ortak yükleme/boş/hata bileşenleri
 │       ├── lib/
 │       │   ├── flow.ts             Akış durumu, adım tanımları, km sabitleri
+│       │   ├── cities.ts           İl listesi (model ile aynı 15 il)
 │       │   └── format.ts           tr-TR sayı/fiyat biçimlendirme
 │       ├── styles/                 Uygulama CSS'i
 │       └── theme.css               Tasarım token'ları (renk, tipografi, ölçü)
@@ -171,8 +191,77 @@ arac-degerleme-bitirme/
 | `GET` | `/comparables` | Veri setinden emsal araçlar |
 | `GET` | `/market-trends` | Piyasa özeti ve dağılım |
 | `GET` | `/health` | Servis, model ve veritabanı durumu |
+| `POST` | `/auth/register` | Üyelik oluşturma (ad soyad, e-posta, şifre) |
+| `POST` | `/auth/login` | Giriş; JWT döner |
+| `GET` | `/auth/me` | Oturum sahibinin bilgileri |
+| `POST` | `/listings/upload-photos` | İlan fotoğrafı yükleme (1–5 dosya) |
+| `POST` | `/listings` | İlan oluşturma |
+| `GET` | `/listings` | İlan listesi (`?mine=true` ile yalnızca kendi ilanları) |
+| `GET` | `/listings/{id}` | İlan detayı, galeri ve 2026 gider özeti |
+| `PATCH` | `/listings/{id}` | İlan güncelleme (yalnızca sahibi) |
+| `DELETE` | `/listings/{id}` | İlan silme (yalnızca sahibi) |
+| `GET` | `/saved-listings` | Kaydedilen ilanlar |
+| `POST` | `/saved-listings/{id}` | İlanı kaydetme |
+| `DELETE` | `/saved-listings/{id}` | Kaydı kaldırma |
 
-Değerleme uç noktaları ziyaretçiye açıktır. `auth`, `listings` ve `saved` router'ları Faz 2 için kod olarak hazırdır; Faz 1 arayüzünde bilinçli olarak pasiftir.
+Değerleme uç noktaları ziyaretçiye açıktır. Üyelik, ilan ve kaydetme uç noktaları `Authorization: Bearer <JWT>` başlığı ister; yetkisiz istekler `401`, başkasının ilanını değiştirme denemeleri `403` döner.
+
+---
+
+## Üyelik Sistemi
+
+- **Giriş / Üye Ol** — sağ üstteki üye alanından açılan tek pencere (`AuthModal`) iki sekmelidir: **Giriş Yap** ve **Üye Ol**. Üye Ol; ad soyad, e-posta ve en az 8 karakterli şifre ister. Başarılı giriş/kayıttan sonra JWT tarayıcıda saklanır ve kullanıcı kesintisiz olarak ilan akışına devam eder.
+- **İlan vermek için giriş zorunludur.** Giriş yapmamış bir ziyaretçi **İlan Ver** düğmesine ya da rapordaki **Bu Aracı İlan Olarak Yayınla** düğmesine bastığında pencere, *"İlan vermek için üye girişi yapmanız gerekmektedir."* uyarısıyla açılır.
+- **Girişli kullanıcı** için başlık alanında adı, **İlanlarım / Kaydettiklerim** bağlantısı ve **Çıkış** düğmesi görünür.
+- Pencere gezinmeyi tetiklemez; `ESC` ile kapanır, odak tuzağı ve `aria-modal` ile erişilebilirdir.
+
+---
+
+## İlan Verme Akışı
+
+İlan formuna iki noktadan girilir:
+
+1. **Başlıktaki "İlan Ver"** (`#/ilan-ver`) — araç, katalogdan Marka → Model → Yıl → Paket + Vites + Kilometre + Ağır Hasar seçilerek belirlenir; serbest metin girişi yoktur. Modelin tahmini piyasa değeri anında hesaplanır.
+2. **Rapordaki "Bu Aracı İlan Olarak Yayınla"** — rapor üzerinde seçilmiş olan aracın tüm teknik bilgileri (marka, model, yıl, paket, vites, kilometre, ağır hasar) hazır gelir.
+
+Form alanları:
+
+| Alan | Açıklama |
+|---|---|
+| **Başlık** | Serbest metin; araçtan otomatik önerilir, tamamen düzenlenebilir |
+| **Açıklama** | Serbest çok satırlı metin: bakım geçmişi, boya/değişen parçalar, muayene tarihi, ekstralar, pazarlık payı. Yalnızca görüntülenir, model tahminini değiştirmez |
+| **İstenen fiyat (TL)** | Canlı **Fiyat Koçu**: "Piyasa aralığında", "Tahminin %X altında — Fırsat etiketi alır", "Tahminin %X üzerinde" |
+| **İl** | 15 il arasından seçim |
+| **Fotoğraflar** | Gerçek dosya yükleme: 1–5 JPG/PNG/WebP, önizleme, kapak seçimi, kaldırma |
+
+**İlanı Yayınla** önce fotoğrafları `POST /listings/upload-photos` ile yükler, dönen gerçek URL'lerle `POST /listings` çağırır ve kullanıcıyı İlanlar vitrinine yönlendirir. İlk fotoğraf kapak olarak atanır.
+
+---
+
+## Fotoğraf Yükleme
+
+`POST /listings/upload-photos` — `multipart/form-data`, `files` alanı, giriş zorunlu:
+
+- **Adet:** 1–5 dosya; sınırların dışında `422` ve Türkçe mesaj.
+- **Boyut:** dosya başına en fazla **5 MB**; aşılırsa `422`.
+- **Tür:** yalnızca `image/jpeg`, `image/png`, `image/webp`. Tür, dosya uzantısından değil **magic byte** imzasından doğrulanır; geçersiz içerik `422`.
+- **Adlandırma:** her dosya `UUID4` adıyla `backend/uploads/listings/` altına yazılır; orijinal dosya adı kullanılmaz (yol aşımı engellenir).
+- **Yanıt:** `["/uploads/listings/<uuid>.<ext>", ...]` — bu URL'ler `photo_urls` alanına yazılır.
+- Yükleme kısmen başarısız olursa hiçbir dosya kalıcı bırakılmaz. İlan silindiğinde veya fotoğrafları güncellendiğinde artık kullanılmayan dosyalar diskten kaldırılır.
+- Dosyalar `/uploads` yolundan statik olarak sunulur; Vite geliştirme sunucusu bu yolu `http://localhost:8000` adresine proxy'ler.
+- İlanın kapak fotoğrafı `photo_url`, tüm fotoğraflar `photo_urls` (JSON dizi metni) sütununda tutulur. Var olan SQLite veritabanı açılışta `ALTER TABLE` ile veri kaybı olmadan güncellenir.
+
+`backend/uploads/*` depoya eklenmez; yalnızca `backend/uploads/.gitkeep` izlenir.
+
+---
+
+## İlanlar Vitrini
+
+- Başlıktaki **İlanlar** (`#/ilanlar`) herkese açıktır.
+- **Boş durum:** sahte ilan veya stok fotoğraf gösterilmez; kurumsal bir boş kart ve **İlk İlanı Oluştur** düğmesi çıkar.
+- **Kart:** üç kolonlu temiz ızgara; gerçek kapak fotoğrafı ve fotoğraf sayısı rozeti, başlık ve araç kimliği, il, istenen fiyat, modele göre durum etiketi ("Piyasa Altı Fırsat", "Piyasa Değerinde", "Piyasa Üstü"). Üyelere **Kaydet**, ilan sahibine **İlanı Sil** görünür.
+- **Detay:** tüm yüklenen fotoğraflar arasında gezen galeri, teknik kimlik, satıcının tam açıklaması, model tahminiyle karşılaştırma ve 2026 devir/MTV gider özeti.
+
 
 ### Katalog ve Düşük Veri İşareti
 
@@ -231,7 +320,7 @@ npm run dev
 
 Arayüz: <http://localhost:5173>
 
-Vite geliştirme sunucusu `/api` ile başlayan istekleri `http://localhost:8000` adresine yönlendirir (`/api` öneki kaldırılarak). Üretim derlemesi için:
+Vite geliştirme sunucusu `/api` ile başlayan istekleri `http://localhost:8000` adresine yönlendirir (`/api` öneki kaldırılarak). Yüklenen ilan fotoğrafları için `/uploads` yolu da aynı adrese proxy'lenir. Üretim derlemesi için:
 
 ```bash
 npm run build      # tsc -b && vite build
@@ -243,7 +332,7 @@ npm run build      # tsc -b && vite build
 python -m pytest tests/ -q
 ```
 
-Test paketi; katalog hiyerarşisini, düşük veri işaretlemesini, 2026 tarife dosyasının bütünlüğünü, noter/MTV/sigorta hesaplarını resmî referans tutarlarla karşılaştırmayı, bilinmeyen araç için 422 davranışını ve API uç noktalarını kapsar.
+Test paketi; katalog hiyerarşisini, düşük veri işaretlemesini, 2026 tarife dosyasının bütünlüğünü, noter/MTV/sigorta hesaplarını resmî referans tutarlarla karşılaştırmayı, bilinmeyen araç için 422 davranışını, API uç noktalarını, üyelik akışını, fotoğraf yükleme doğrulamalarını (boyut/uzantı/adet), çok fotoğraflı ilan oluşturmayı, serbest başlık/açıklama kalıcılığını ve ilan listeleme/silme yetkilerini kapsar.
 
 ### Ortam Değişkenleri (isteğe bağlı)
 

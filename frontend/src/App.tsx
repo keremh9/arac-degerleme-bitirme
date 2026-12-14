@@ -1,37 +1,43 @@
-// Uygulama kabuğu ve adım yönlendirmesi.
+// Uygulama kabuğu ve sayfa yönlendirmesi.
 //
-// Akış dört sayfadır ve seçimler sayfalar arasında korunur:
+// Sayfalar:
 //
 //   anasayfa → açılış ve piyasa nabzı
 //   secim    → Marka → Model → Yıl → Paket kolonları
 //   kmy      → Kilometre ve ağır hasar
 //   rapor    → Sonuç ve analiz raporu
+//   ilanlar  → İlanlar vitrini (herkese açık; "İlanlarım" modu giriş ister)
+//   ilan-ver → İlan oluşturma (giriş zorunlu)
 //
-// Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor). Böylece tarayıcı
-// geri/ileri tuşları sorunsuz çalışır ve sayfa yenilendiğinde seçim durur.
+// Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor, #/ilanlar,
+// #/ilan-ver). Böylece tarayıcı geri/ileri tuşları sorunsuz çalışır.
 //
 // Üst çubuktaki logo ile ana sayfadaki "Aracını Değerle" düğmesi iki farklı
-// yere gider; ikisi de seçim hafızasını EMPTY_FLOW'a sıfırlar:
+// yere gider; ikisi de seçim hafızasını EMPTY_FLOW'a sıfırlar (bkz. aşağıda).
 //
-//   logo                → açılış sayfası (anasayfa)
-//   "Aracını Değerle"   → 1. Adım: Araç Seçimi (secim)
-//
-// Böylece logoya basan kullanıcı en başa döner, değerlemeye başlayan kullanıcı
-// ise doğrudan Marka kolonundan başlar; önceki aracın seçimi hatırlanmaz.
+// Üyelik: oturum durumu `SessionProvider`'dan gelir. İlan verme ve kaydetme
+// gibi giriş gerektiren eylemler, kullanıcı giriş yapmamışsa `AuthModal`
+// penceresini açar ve gerekli işareti (`forListing`) taşır.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { AuthModal } from './components/AuthModal'
+import { CreateListingPage } from './components/CreateListingPage'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { HomePage } from './components/HomePage'
 import { KmDamagePage } from './components/KmDamagePage'
+import { ListingsPage } from './components/ListingsPage'
 import { ReportPage } from './components/ReportPage'
 import { SelectPage } from './components/SelectPage'
 import type { CatalogSpecs } from './api/types'
-import { EMPTY_FLOW, hashForStep, hasVehicle, stepFromHash } from './lib/flow'
-import type { FlowState, Step } from './lib/flow'
+import { EMPTY_FLOW, hashForStep, hasVehicle, stepFromHash, toPrefill } from './lib/flow'
+import type { FlowState, PrefillVehicle, Step } from './lib/flow'
+import { useSession } from './state/session'
 
 export function App() {
+  const { user, logout } = useSession()
+
   // Başlangıç adımı doğrudan adres çubuğundan okunur.
   const [flow, setFlow] = useState<FlowState>(() => ({
     ...EMPTY_FLOW,
@@ -41,6 +47,18 @@ export function App() {
   // Rapor hesaplama durumu (Sayfa 3 → 4 geçişinde).
   const [calculating, setCalculating] = useState(false)
   const [calculationError, setCalculationError] = useState<string | null>(null)
+
+  // --- Üyelik penceresi --------------------------------------------------
+  // `null` kapalı. `forListing` true ise ilan verme amacıyla açıldı ve
+  // pencerede uyarı kutusu gösterilir.
+  const [authModal, setAuthModal] = useState<{ forListing: boolean } | null>(null)
+
+  // --- İlan verme --------------------------------------------------------
+  // `prefill`: rapor sayfasından gelindiyse hazır araç; sıfırdan gelindiyse null.
+  const [prefill, setPrefill] = useState<PrefillVehicle | null>(null)
+  // Vitrin listesinin yenilenmesi için sayaç (yeni ilan yayımlandığında artar).
+  const [listingsVersion, setListingsVersion] = useState(0)
+  const [mineOnly, setMineOnly] = useState(false)
 
   // --- Yönlendirme -------------------------------------------------------
   // Adres çubuğundaki değişiklikleri (geri/ileri tuşu) izler.
@@ -190,6 +208,7 @@ export function App() {
   const goHome = useCallback(() => {
     setCalculationError(null)
     setCalculating(false)
+    setMineOnly(false)
     goTo('anasayfa', EMPTY_FLOW)
   }, [goTo])
 
@@ -208,18 +227,15 @@ export function App() {
     setCalculating(true)
     setCalculationError(null)
     // Rapor sayfası isteği kendisi atar; burada yalnızca geçiş yapılır.
-    // Kısa bir bekleme, geçişin "hesaplanıyor" hissini korur ve düğmenin
-    // çift tıklanmasını engeller.
-    window.setTimeout(() => {
-      setCalculating(false)
-      goTo('rapor')
-    }, 120)
+    setCalculating(false)
+    goTo('rapor')
   }, [flow, goTo])
 
   const editInformation = useCallback(() => goTo('secim'), [goTo])
 
   // Üst çubuktaki adım izleyicisi için gezinme: ileri adıma geçiş yalnızca
-  // gereken veriler tamamsa yapılır.
+  // gereken veriler tamamsa yapılır. Akış dışı sayfalara geçişte değerleme
+  // seçimi korunur (kullanıcı raporuna geri dönebilir).
   const navigateStep = useCallback(
     (step: Step) => {
       if (step === 'anasayfa') return goTo('anasayfa')
@@ -228,14 +244,88 @@ export function App() {
         if (!hasVehicle(flow)) return goTo('secim')
         return goTo('kmy')
       }
-      if (!hasVehicle(flow)) return goTo('secim')
-      return goTo('rapor')
+      if (step === 'rapor') {
+        if (!hasVehicle(flow)) return goTo('secim')
+        return goTo('rapor')
+      }
+      // ilanlar / ilan-ver: değerleme seçimi kenarda tutulur.
+      return goTo(step)
     },
     [flow, goTo],
   )
 
+  // --- İlan verme akışı --------------------------------------------------
+  /** İlan verme sayfasını açar; giriş yoksa önce üyelik penceresi çıkar. */
+  const openCreateListing = useCallback(
+    (vehicle: PrefillVehicle | null) => {
+      if (!user) {
+        // Niyet saklanır: giriş/üye ol başarılı olunca doğrudan form açılır.
+        setPrefill(vehicle)
+        setAuthModal({ forListing: true })
+        return
+      }
+      setPrefill(vehicle)
+      goTo('ilan-ver')
+    },
+    [goTo, user],
+  )
+
+  /** Üst çubuktaki "İlan Ver": araç sıfırdan seçilir. */
+  const createFromHeader = useCallback(() => openCreateListing(null), [openCreateListing])
+
+  /** Rapor sayfasındaki "Bu Aracı İlan Olarak Yayınla". */
+  const createFromReport = useCallback(
+    () => openCreateListing(toPrefill(flow)),
+    [flow, openCreateListing],
+  )
+
+  /** Giriş/üye ol başarılı olduğunda bekleyen hedefe devam edilir. */
+  const onAuthSuccess = useCallback(() => {
+    const pending = authModal
+    setAuthModal(null)
+    if (pending?.forListing) {
+      goTo('ilan-ver')
+    }
+  }, [authModal, goTo])
+
+  const onPublished = useCallback(() => {
+    setPrefill(null)
+    setMineOnly(false)
+    setListingsVersion((value) => value + 1)
+    goTo('ilanlar')
+  }, [goTo])
+
+  const openMyListings = useCallback(() => {
+    if (!user) {
+      setAuthModal({ forListing: false })
+      return
+    }
+    setMineOnly(true)
+    setListingsVersion((value) => value + 1)
+    goTo('ilanlar')
+  }, [goTo, user])
+
+  const toggleMine = useCallback(() => {
+    setMineOnly((current) => !current)
+  }, [])
+
+  const handleLogout = useCallback(() => {
+    logout()
+    setMineOnly(false)
+    // Giriş gerektiren sayfadaysa vitrine dön.
+    if (flow.step === 'ilan-ver') goTo('ilanlar')
+  }, [flow.step, goTo, logout])
+
+  // İlan verme sayfası giriş gerektirir: oturum yoksa pencereyi aç.
+  const needsAuthForListing = flow.step === 'ilan-ver' && !user
+  useEffect(() => {
+    if (needsAuthForListing) {
+      setAuthModal({ forListing: true })
+    }
+  }, [needsAuthForListing])
+
   // --- Sayfa --------------------------------------------------------------
-  function renderPage() {
+  const page = useMemo(() => {
     switch (flow.step) {
       case 'secim':
         return (
@@ -264,23 +354,98 @@ export function App() {
           />
         )
       case 'rapor':
-        return <ReportPage flow={flow} onEdit={editInformation} />
+        return (
+          <ReportPage
+            flow={flow}
+            onEdit={editInformation}
+            onCreateListing={createFromReport}
+          />
+        )
+      case 'ilanlar':
+        return (
+          <ListingsPage
+            userId={user?.id ?? null}
+            onRequireAuth={() => setAuthModal({ forListing: false })}
+            onCreateListing={createFromHeader}
+            mineOnly={mineOnly}
+            onToggleMine={toggleMine}
+            refreshKey={listingsVersion}
+          />
+        )
+      case 'ilan-ver':
+        return user ? (
+          <CreateListingPage
+            prefill={prefill}
+            userEmail={user.email}
+            onPublished={onPublished}
+            onCancel={() => goTo('ilanlar')}
+          />
+        ) : (
+          <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
+            <p className="card-note">İlan vermek için üye girişi yapmanız gerekmektedir.</p>
+          </div>
+        )
       case 'anasayfa':
       default:
-        return <HomePage onStart={startValuation} />
+        return <HomePage onStart={startValuation} onBrowseListings={() => navigateStep('ilanlar')} />
     }
-  }
+  }, [
+    calculate,
+    calculating,
+    calculationError,
+    clearPackage,
+    continueToKm,
+    createFromHeader,
+    createFromReport,
+    editInformation,
+    flow,
+    goTo,
+    listingsVersion,
+    mineOnly,
+    navigateStep,
+    onPublished,
+    pickBrand,
+    pickModel,
+    pickPackage,
+    pickYear,
+    prefill,
+    setDamage,
+    setKm,
+    setVites,
+    specsLoaded,
+    startValuation,
+    toggleMine,
+    user,
+    backToSelection,
+  ])
 
   return (
     <div className="page">
-      <Header step={flow.step} onNavigate={navigateStep} onRestart={goHome} />
-      <main className="main">{renderPage()}</main>
+      <Header
+        step={flow.step}
+        user={user}
+        onRestart={goHome}
+        onNavigate={navigateStep}
+        onCreateListing={createFromHeader}
+        onOpenAuth={() => setAuthModal({ forListing: false })}
+        onOpenMyListings={openMyListings}
+        onLogout={handleLogout}
+      />
+      <main className="main">{page}</main>
       <Footer
         onNavigate={(step) => {
           if (step === 'secim') navigateStep('secim')
           else goTo('anasayfa')
         }}
       />
+
+      {authModal ? (
+        <AuthModal
+          forListing={authModal.forListing}
+          onClose={() => setAuthModal(null)}
+          onSuccess={onAuthSuccess}
+        />
+      ) : null}
     </div>
   )
 }

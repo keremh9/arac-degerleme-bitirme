@@ -1,0 +1,554 @@
+// İlan Verme Sayfası (#/ilan-ver)
+//
+// İki giriş noktası vardır ve ikisi de **aynı** sayfayı açar:
+//
+//   1. Üst çubuktaki "İlan Ver" — araç sıfırdan seçilir (katalog).
+//   2. Değerleme raporundaki "Bu Aracı İlan Olarak Yayınla" — araç künyesi ve
+//      modelin tahmini otomatik yüklenir.
+//
+// Giriş yapılmamışsa sayfa içerik göstermez; üst bileşen (`App.tsx`) üyelik
+// penceresini açar. Bu bileşen yalnızca oturum açıkken render edilir.
+//
+// Akış:
+//   * Araç künyesi   → katalog (serbest metin yok) veya hazır devir
+//   * Başlık         → serbest metin, araç adından öneri gelir, değiştirilebilir
+//   * Açıklama       → serbest, çok satırlı satıcı notu
+//   * İstenen fiyat  → yazarken canlı Fiyat Koçu
+//   * Şehir          → il seçimi
+//   * Fotoğraflar    → 1–5 gerçek dosya, önizleme, kapak seçimi
+//
+// "İlanı Yayınla": önce fotoğraflar `POST /listings/upload-photos` ile yüklenir,
+// dönen gerçek URL'lerle `POST /listings` çağrılır ve kullanıcı İlanlar
+// vitrinine yönlendirilir.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { ApiError, listingsApi, valuationApi } from '../api/client'
+import type { PredictionResponse } from '../api/types'
+import type { PrefillVehicle } from '../lib/flow'
+import { teknikNumber, teknikText } from '../lib/flow'
+import { formatKm, formatPrice } from '../lib/format'
+import { CITIES } from '../lib/cities'
+import { PhotoUploader, MAX_PHOTOS } from './PhotoUploader'
+import type { PhotoItem } from './PhotoUploader'
+import { EMPTY_VEHICLE, VehiclePicker } from './VehiclePicker'
+import type { PickedVehicle } from './VehiclePicker'
+import { PriceCoachHint, parsePrice } from './PriceCoachHint'
+import { SkeletonBlock } from './ui'
+
+export interface CreateListingPageProps {
+  /** Rapor sayfasından gelen hazır araç (üst çubuktan gelindiyse null). */
+  prefill: PrefillVehicle | null
+  userEmail: string | null
+  /** Başarılı yayından sonra vitrine götürür. */
+  onPublished: () => void
+  /** "Vazgeç" */
+  onCancel: () => void
+}
+
+interface Estimate {
+  loading: boolean
+  error: string | null
+  data: PredictionResponse | null
+}
+
+const NO_ESTIMATE: Estimate = { loading: false, error: null, data: null }
+
+export function CreateListingPage({
+  prefill,
+  userEmail,
+  onPublished,
+  onCancel,
+}: CreateListingPageProps) {
+  // --- Araç ---------------------------------------------------------------
+  const [vehicle, setVehicle] = useState<PickedVehicle>(() =>
+    prefill
+      ? {
+          marka: prefill.marka,
+          model: prefill.model,
+          yil: prefill.yil,
+          paket: prefill.paket,
+          teknik: prefill.teknik,
+          vites: prefill.vites,
+          km: prefill.km,
+          agirHasar: prefill.agirHasar,
+        }
+      : EMPTY_VEHICLE,
+  )
+  const [pickerReady, setPickerReady] = useState(Boolean(prefill?.teknik))
+
+  // --- İlan bilgileri -----------------------------------------------------
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [priceText, setPriceText] = useState('')
+  const [city, setCity] = useState('')
+
+  // --- Fotoğraflar --------------------------------------------------------
+  const [photos, setPhotos] = useState<PhotoItem[]>([])
+  const [coverIndex, setCoverIndex] = useState(0)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+
+  // --- Tahmin (adil piyasa değeri) ----------------------------------------
+  const [estimate, setEstimate] = useState<Estimate>(NO_ESTIMATE)
+
+  // --- Yayınlama ----------------------------------------------------------
+  const [publishing, setPublishing] = useState(false)
+  const [publishError, setPublishError] = useState<string | null>(null)
+  const [step, setStep] = useState<string | null>(null)
+
+  const [touchedTitle, setTouchedTitle] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  // --- Tahmin isteği ------------------------------------------------------
+  // Araç künyesi tamamsa modelin adil piyasa değeri anında hesaplanır; fiyat
+  // koçu ve "piyasa değerinde mi" etiketi bunun üzerinden çalışır.
+  const estimateBody = useMemo(() => {
+    if (!pickerReady || !vehicle.paket || vehicle.yil === null) return null
+    return {
+      brand: vehicle.marka,
+      model: vehicle.model,
+      model_year: vehicle.yil,
+      km: vehicle.km,
+      equipment: vehicle.paket,
+      engine_cc: teknikNumber(vehicle.teknik, 'engine_cc'),
+      engine_power_hp: teknikNumber(vehicle.teknik, 'engine_power_hp'),
+      door_count: teknikNumber(vehicle.teknik, 'door_count'),
+      fuel_type: teknikText(vehicle.teknik, 'fuel_type'),
+      transmission: vehicle.vites || teknikText(vehicle.teknik, 'transmission'),
+      body_type: teknikText(vehicle.teknik, 'body_type'),
+      drive_type: teknikText(vehicle.teknik, 'drive_type'),
+      city: city || null,
+      damage_record: vehicle.agirHasar ? 1 : 0,
+      damage_unspecified: 0,
+    }
+  }, [pickerReady, vehicle, city])
+
+  useEffect(() => {
+    if (!estimateBody) {
+      setEstimate(NO_ESTIMATE)
+      return
+    }
+
+    const controller = new AbortController()
+    setEstimate((current) => ({ ...current, loading: true, error: null }))
+
+    valuationApi
+      .predict(estimateBody, controller.signal)
+      .then((data) => {
+        if (!mounted.current) return
+        setEstimate({ loading: false, error: null, data })
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        if (!mounted.current) return
+        setEstimate({
+          loading: false,
+          error: error instanceof Error ? error.message : 'Piyasa değeri hesaplanamadı.',
+          data: null,
+        })
+      })
+
+    return () => controller.abort()
+  }, [estimateBody])
+
+  // --- Başlık önerisi -----------------------------------------------------
+  // Kullanıcı başlığı elle değiştirmediği sürece araç adı öneri olarak gelir;
+  // dokunduğu anda öneri bir daha yazılmaz.
+  const suggestedTitle =
+    vehicle.marka && vehicle.model && vehicle.yil !== null
+      ? `${vehicle.marka} ${vehicle.model} ${vehicle.yil}${vehicle.paket ? ` ${vehicle.paket}` : ''}`
+      : ''
+
+  useEffect(() => {
+    if (touchedTitle) return
+    setTitle(suggestedTitle)
+  }, [suggestedTitle, touchedTitle])
+
+  const askPrice = parsePrice(priceText)
+  const prediction = estimate.data?.valuation ?? null
+
+  // --- Künye hazır mı? ----------------------------------------------------
+  const vehicleReady = Boolean(vehicle.marka && vehicle.model && vehicle.yil !== null && vehicle.paket && pickerReady)
+
+  const canPublish =
+    vehicleReady &&
+    priceText.trim().length > 0 &&
+    askPrice !== null &&
+    !publishing &&
+    !estimate.loading
+
+  // --- Yayınla ------------------------------------------------------------
+  const publish = useCallback(async () => {
+    if (!canPublish || askPrice === null) return
+
+    setPublishing(true)
+    setPublishError(null)
+
+    try {
+      // 1) Fotoğraflar (varsa) yüklenir.
+      let urls: string[] = []
+      const pending = photos.filter((photo) => photo.file !== null)
+      if (pending.length > 0) {
+        setStep('Fotoğraflar yükleniyor…')
+        urls = await listingsApi.uploadPhotos(pending.map((photo) => photo.file!))
+      }
+
+      // Kapak seçimi: yüklenen URL'ler fotoğraf sırasını korur.
+      const ordered = [...urls]
+      if (ordered.length > 1 && coverIndex > 0 && coverIndex < ordered.length) {
+        const [cover] = ordered.splice(coverIndex, 1)
+        if (cover) ordered.unshift(cover)
+      }
+
+      // 2) İlan oluşturulur.
+      setStep('İlan yayınlanıyor…')
+      await listingsApi.create({
+        brand: vehicle.marka,
+        model: vehicle.model,
+        model_year: vehicle.yil ?? 0,
+        km: vehicle.km,
+        engine_cc: teknikNumber(vehicle.teknik, 'engine_cc'),
+        engine_power_hp: teknikNumber(vehicle.teknik, 'engine_power_hp'),
+        door_count: teknikNumber(vehicle.teknik, 'door_count'),
+        equipment: vehicle.paket,
+        fuel_type: teknikText(vehicle.teknik, 'fuel_type'),
+        transmission: vehicle.vites || teknikText(vehicle.teknik, 'transmission'),
+        body_type: teknikText(vehicle.teknik, 'body_type'),
+        drive_type: teknikText(vehicle.teknik, 'drive_type'),
+        city: city || null,
+        damage_record: vehicle.agirHasar ? 1 : 0,
+        damage_unspecified: 0,
+        asking_price: askPrice,
+        title: title.trim() || suggestedTitle || null,
+        description: description.trim() || null,
+        photo_urls: ordered,
+      })
+
+      setStep(null)
+      onPublished()
+    } catch (error) {
+      setStep(null)
+      setPublishError(
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : 'İlan yayınlanamadı. Lütfen yeniden deneyin.',
+      )
+      setPublishing(false)
+    }
+  }, [
+    askPrice,
+    canPublish,
+    city,
+    coverIndex,
+    description,
+    onPublished,
+    photos,
+    suggestedTitle,
+    title,
+    vehicle,
+  ])
+
+  // --- Şehir listesi ------------------------------------------------------
+  // İl listesi katalogdan gelmez (model girdisi serbest metindir ve veri
+  // setindeki illerden gelir); arayüzde sabit ve alfabetik tutulur.
+  const cities = CITIES
+
+  return (
+    <div className="shell listing-form">
+      <div className="page-head">
+        <h1>İlan Ver</h1>
+        <p>
+          Aracınızın bilgilerini katalogdan seçin, fiyatınızı yazın ve gerçek
+          fotoğraflarınızı ekleyin. İlanınız İlanlar sayfasında yayımlanır.
+          {userEmail ? ` Yayınlayan hesap: ${userEmail}.` : ''}
+        </p>
+      </div>
+
+      <div className="listing-layout">
+        {/* --- Sol: form -------------------------------------------------- */}
+        <div className="listing-main">
+          <section className="card" aria-labelledby="arac-baslik">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title" id="arac-baslik">
+                  Araç Bilgileri
+                </h2>
+                <p className="card-note">
+                  {prefill
+                    ? 'Değerleme raporundan aktarıldı; gerekirse değiştirebilirsiniz.'
+                    : 'Marka, model, yıl ve paketi katalogdan seçin.'}
+                </p>
+              </div>
+            </div>
+            <div className="card-body">
+              <VehiclePicker
+                value={vehicle}
+                onChange={setVehicle}
+                onReady={setPickerReady}
+                disabled={publishing}
+              />
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="detay-baslik">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title" id="detay-baslik">
+                  İlan Detayları
+                </h2>
+                <p className="card-note">
+                  Başlık ve açıklama serbest metindir; aracın teknik bilgisinden bağımsız
+                  olarak istediğiniz gibi yazabilirsiniz.
+                </p>
+              </div>
+            </div>
+            <div className="card-body listing-fields">
+              <div className="field">
+                <label htmlFor="ilan-baslik">İlan Başlığı</label>
+                <input
+                  id="ilan-baslik"
+                  className="input"
+                  type="text"
+                  maxLength={200}
+                  value={title}
+                  placeholder="Örn. Sahibinden, bakımlı, takas olur"
+                  disabled={publishing}
+                  onChange={(event) => {
+                    setTouchedTitle(true)
+                    setTitle(event.target.value)
+                  }}
+                />
+                <span className="field-help">
+                  {suggestedTitle
+                    ? `Öneri: ${suggestedTitle} — tamamen değiştirebilirsiniz.`
+                    : 'İlanınızı en iyi anlatan kısa bir başlık yazın.'}
+                </span>
+              </div>
+
+              <div className="field">
+                <label htmlFor="ilan-aciklama">İlan Açıklaması</label>
+                <textarea
+                  id="ilan-aciklama"
+                  className="input textarea"
+                  rows={6}
+                  maxLength={4000}
+                  value={description}
+                  placeholder="Bakım geçmişi, boya/değişen detayları, muayene tarihi, ekstralar, pazarlık durumu…"
+                  disabled={publishing}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+                <span className="field-help">
+                  {description.trim().length} / 4000 karakter · Bu metin yalnızca ilanda
+                  görünür; fiyat tahminini etkilemez.
+                </span>
+              </div>
+
+              <div className="field-grid">
+                <div className="field">
+                  <label htmlFor="ilan-fiyat">İstenen Satış Fiyatı (TL)</label>
+                  <input
+                    id="ilan-fiyat"
+                    className="input num"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Örn. 1250000"
+                    value={priceText}
+                    disabled={publishing}
+                    onChange={(event) => setPriceText(event.target.value)}
+                    autoComplete="off"
+                  />
+                  <span className="field-help">
+                    {prediction
+                      ? `Modelin adil piyasa değeri: ${formatPrice(prediction.prediction)}`
+                      : 'Araç seçimi tamamlandığında modelin tahmini burada görünür.'}
+                  </span>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="ilan-sehir">Şehir</label>
+                  <select
+                    id="ilan-sehir"
+                    className="input select"
+                    value={city}
+                    disabled={publishing}
+                    onChange={(event) => setCity(event.target.value)}
+                  >
+                    <option value="">Şehir seçin</option>
+                    {cities.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="field-help">Aracın bulunduğu il.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="foto-baslik">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title" id="foto-baslik">
+                  Fotoğraflar
+                </h2>
+                <p className="card-note">
+                  En az 1, en fazla {MAX_PHOTOS} gerçek fotoğraf. İlk fotoğraf ilan
+                  kartınızın kapağı olur.
+                </p>
+              </div>
+            </div>
+            <div className="card-body">
+              <PhotoUploader
+                photos={photos}
+                onChange={setPhotos}
+                coverIndex={coverIndex}
+                onCoverChange={setCoverIndex}
+                disabled={publishing}
+                error={photoError}
+                onError={setPhotoError}
+              />
+            </div>
+          </section>
+
+          {publishError ? (
+            <div className="notice notice-warn" role="alert">
+              <span className="notice-icon" aria-hidden="true">
+                !
+              </span>
+              <span>{publishError}</span>
+            </div>
+          ) : null}
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={onCancel}
+              disabled={publishing}
+            >
+              ← Vazgeç
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={publish}
+              disabled={!canPublish}
+            >
+              {publishing ? (step ?? 'Yayınlanıyor…') : 'İlanı Yayınla'}
+            </button>
+          </div>
+        </div>
+
+        {/* --- Sağ: özet + fiyat koçu ------------------------------------- */}
+        <aside className="listing-side">
+          <section className="card" aria-labelledby="ozet-baslik">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title" id="ozet-baslik">
+                  İlan Özeti
+                </h2>
+                <p className="card-note">Yayımlanmadan önce son durum</p>
+              </div>
+            </div>
+            <div className="card-body">
+              <dl className="summary-list">
+                <div>
+                  <dt>Araç</dt>
+                  <dd>
+                    {vehicle.marka && vehicle.model
+                      ? `${vehicle.marka} ${vehicle.model}`
+                      : 'Seçilmedi'}
+                    {vehicle.yil !== null ? ` · ${vehicle.yil}` : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Paket</dt>
+                  <dd>{vehicle.paket || 'Seçilmedi'}</dd>
+                </div>
+                <div>
+                  <dt>Kilometre</dt>
+                  <dd className="num">{formatKm(vehicle.km)}</dd>
+                </div>
+                <div>
+                  <dt>Ağır hasar</dt>
+                  <dd>{vehicle.agirHasar ? 'Var' : 'Yok'}</dd>
+                </div>
+                <div>
+                  <dt>Adil piyasa değeri</dt>
+                  <dd className="num">
+                    {estimate.loading ? (
+                      <span className="muted">Hesaplanıyor…</span>
+                    ) : prediction ? (
+                      formatPrice(prediction.prediction)
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>İstenen fiyat</dt>
+                  <dd className="num">{askPrice !== null ? formatPrice(askPrice) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>Fotoğraf</dt>
+                  <dd className="num">{photos.length}</dd>
+                </div>
+              </dl>
+
+              {estimate.error ? (
+                <p className="form-error" role="alert">
+                  {estimate.error}
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="koc-ilan-baslik">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title" id="koc-ilan-baslik">
+                  Fiyat Koçu
+                </h2>
+                <p className="card-note">
+                  İstediğiniz fiyatın model tahminine göre nerede durduğunu gösterir.
+                </p>
+              </div>
+            </div>
+            <div className="card-body">
+              {estimate.loading ? (
+                <SkeletonBlock label="Piyasa aralığı hesaplanıyor" />
+              ) : prediction ? (
+                askPrice !== null ? (
+                  <PriceCoachHint
+                    text={priceText}
+                    lower={prediction.lower}
+                    upper={prediction.upper}
+                    prediction={prediction.prediction}
+                    prefix={`${vehicle.marka} ${vehicle.model}`}
+                    showStatus
+                  />
+                ) : (
+                  <p className="coach-hint">
+                    İstenen satış fiyatını yazdığınızda burada canlı bir değerlendirme
+                    göreceksiniz.
+                  </p>
+                )
+              ) : (
+                <p className="coach-hint">
+                  Önce araç bilgilerini tamamlayın; modelin adil piyasa değeri hesaplansın.
+                </p>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}

@@ -14,6 +14,13 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // Yüklenen ilan fotoğrafları backend'in statik klasöründen sunulur;
+      // arayüz göreli `/uploads/...` yollarını kullandığı için bu yol da
+      // geliştirme sunucusundan backend'e aktarılır.
+      '/uploads': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
 })

@@ -250,6 +250,10 @@ class ListingCreate(VehicleInput):
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=4000)
     photo_url: str | None = Field(default=None, max_length=500)
+    # Satıcının yüklediği fotoğraflar (en fazla 5). Boş bırakılabilir; bu
+    # durumda ilan fotoğrafsız yayımlanır. ``photo_url`` boşsa ilk fotoğraf
+    # kapak olarak atanır.
+    photo_urls: list[str] = Field(default_factory=list, max_length=5)
 
 
 class ListingUpdate(BaseModel):
@@ -261,6 +265,7 @@ class ListingUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=4000)
     photo_url: str | None = Field(default=None, max_length=500)
+    photo_urls: list[str] | None = Field(default=None, max_length=5)
     km: float | None = Field(default=None, ge=0, le=2_000_000)
     model_year: float | None = Field(default=None, ge=1950, le=2030)
     damage_record: int | None = Field(default=None, ge=0, le=1)
@@ -299,6 +304,8 @@ class ListingOut(BaseModel):
     title: str | None
     description: str | None
     photo_url: str | None
+    # Veritabanında JSON metni olarak durur; şema listeye çevirir.
+    photo_urls: list[str] = Field(default_factory=list)
     asking_price: float
     predicted_price: float
     lower_bound: float
@@ -308,6 +315,14 @@ class ListingOut(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("photo_urls", mode="before")
+    @classmethod
+    def _decode_photo_urls(cls, value: Any) -> list[str]:
+        """ORM'den gelen JSON metnini listeye çevirir (liste ise olduğu gibi)."""
+        from backend.services.uploads import loads_urls
+
+        return loads_urls(value)
 
 
 class ListingWithMeta(ListingOut):
@@ -330,6 +345,8 @@ class ListingDetailOut(ListingWithMeta):
     comparables: list[dict[str, Any]]
     explanation: ExplanationResponse
     reason_summary: str
+    # 2026 devir/MTV gider özeti; hesaplanamazsa boş kalır.
+    gider_ozeti: dict[str, Any] | None = None
 
 
 class ListingCompareRequest(BaseModel):

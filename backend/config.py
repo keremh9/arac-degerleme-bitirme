@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     # devreye girer (yalnızca development ortamında izin verilir).
     google_client_id: str | None = None
 
+    # --- Yüklenen dosyalar ------------------------------------------------
+    # İlan fotoğrafları bu klasörün ``listings/`` alt klasörüne yazılır ve
+    # ``/uploads`` yolundan statik olarak sunulur. Testler geçici bir klasöre
+    # yönlendirir; depoya hiçbir yüklenmiş dosya girmez (.gitignore).
+    uploads_dir: str = str(PROJECT_ROOT / "backend" / "uploads")
+
     # --- İş kuralları -----------------------------------------------------
     # İlan fiyatı, model tahmininin bu yüzdesi veya daha altındaysa fırsat.
     deal_threshold_pct: float = 10.0

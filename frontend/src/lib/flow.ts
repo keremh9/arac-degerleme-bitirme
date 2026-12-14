@@ -1,21 +1,26 @@
 // Değerleme akışının adımları ve sayfalar arası taşınan seçim durumu.
 //
-// Akış dört sayfadır:
+// Sayfalar:
 //
 //   anasayfa → açılış ve piyasa nabzı
 //   secim    → Araç Seçim (Marka → Model → Yıl → Paket kolonları)
 //   kmy      → Kilometre ve ağır hasar
 //   rapor    → Sonuç ve analiz raporu
+//   ilanlar  → İlanlar vitrini (herkese açık)
+//   ilan-ver → İlan oluşturma akışı (giriş zorunlu)
 //
-// Seçimler uygulama durumunda tutulur, adres çubuğuna hash olarak yazılır.
-// Böylece tarayıcı geri tuşu sayfalar arasında sorunsuz çalışır ve sayfa
-// yenilendiğinde seçim kaybolmaz.
+// Değerleme seçimleri uygulama durumunda tutulur, adres çubuğuna hash olarak
+// yazılır. Böylece tarayıcı geri tuşu sayfalar arasında sorunsuz çalışır ve
+// sayfa yenilendiğinde seçim kaybolmaz.
 
 import type { CatalogSpecs, VehicleSelection } from '../api/types'
 
-export type Step = 'anasayfa' | 'secim' | 'kmy' | 'rapor'
+export type Step = 'anasayfa' | 'secim' | 'kmy' | 'rapor' | 'ilanlar' | 'ilan-ver'
 
-export const STEPS: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor']
+export const STEPS: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor', 'ilanlar', 'ilan-ver']
+
+/** Değerleme akışının adımları (üst çubuktaki adım izleyicisi bunu kullanır). */
+export const FLOW_STEPS: Step[] = ['secim', 'kmy', 'rapor']
 
 // Kilometre kaydırma çubuğu: 0–400.000 km, 5.000 km adım.
 export const KM_MIN = 0
@@ -73,6 +78,42 @@ export function stepFromHash(hash: string): Step {
 
 export function hashForStep(step: Step): string {
   return step === 'anasayfa' ? '#/' : `#/${step}`
+}
+
+/** Değerleme akışı adımı mı? (üst çubuk adım izleyicisi için) */
+export function isFlowStep(step: Step): boolean {
+  return FLOW_STEPS.includes(step)
+}
+
+/**
+ * Rapor sayfasından ilan formuna taşınan araç künyesi.
+ *
+ * Kullanıcı "Bu Aracı İlan Olarak Yayınla" düğmesine bastığında akıştaki
+ * seçim bu biçime çevrilip ilan formuna verilir; form alanları hazır gelir.
+ */
+export interface PrefillVehicle {
+  marka: string
+  model: string
+  yil: number
+  paket: string
+  teknik: CatalogSpecs | null
+  vites: string
+  km: number
+  agirHasar: boolean
+}
+
+export function toPrefill(state: FlowState): PrefillVehicle | null {
+  if (!hasVehicle(state) || state.yil === null) return null
+  return {
+    marka: state.marka,
+    model: state.model,
+    yil: state.yil,
+    paket: state.paket,
+    teknik: state.teknik,
+    vites: state.vites,
+    km: state.km,
+    agirHasar: state.agirHasar,
+  }
 }
 
 /**

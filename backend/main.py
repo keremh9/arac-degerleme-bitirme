@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 
 from backend.config import get_settings
@@ -19,7 +21,7 @@ from backend.schemas import HealthOut
 
 logger = logging.getLogger(__name__)
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 
 
 @asynccontextmanager
@@ -76,6 +78,15 @@ def create_app() -> FastAPI:
     app.include_router(valuation.router)
     app.include_router(listings.router)
     app.include_router(saved.router)
+
+    # --- Yüklenen fotoğraflar --------------------------------------------
+    # İlan fotoğrafları ``/uploads/listings/<uuid>.<ext>`` yolundan sunulur.
+    # Klasör açılışta oluşturulur; StaticFiles mevcut olmayan bir klasörle
+    # kurulamayacağı için burada hazırlanır.
+    uploads_dir = Path(settings.uploads_dir)
+    uploads_listings = uploads_dir / "listings"
+    uploads_listings.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
     @app.get("/health", response_model=HealthOut, tags=["system"], summary="Servis sağlığı")
     def health() -> HealthOut:

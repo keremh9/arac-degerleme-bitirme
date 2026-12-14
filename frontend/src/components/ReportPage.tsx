@@ -33,6 +33,8 @@ import { ErrorState, SkeletonBlock } from './ui'
 interface ReportPageProps {
   flow: FlowState
   onEdit: () => void
+  /** "Bu Aracı İlan Olarak Yayınla": ilan formuna hazır araçla geçer. */
+  onCreateListing: () => void
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -41,7 +43,7 @@ function messageOf(error: unknown, fallback: string): string {
   return fallback
 }
 
-export function ReportPage({ flow, onEdit }: ReportPageProps) {
+export function ReportPage({ flow, onEdit, onCreateListing }: ReportPageProps) {
   const selection = useMemo(() => toSelection(flow), [flow])
 
   // Tahmin gövdesi: seçim ve km/hasar değişmedikçe kimliği değişmez.
@@ -215,6 +217,7 @@ export function ReportPage({ flow, onEdit }: ReportPageProps) {
         km={flow.km}
         hasDamage={flow.agirHasar}
         onEdit={onEdit}
+        onCreateListing={onCreateListing}
       />
 
       {predictionLoading ? (

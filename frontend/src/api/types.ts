@@ -234,6 +234,111 @@ export interface MarketTrends {
 }
 
 // ---------------------------------------------------------------------------
+// Üyelik
+// ---------------------------------------------------------------------------
+export interface User {
+  id: number
+  email: string
+  full_name: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: 'bearer'
+  expires_in: number
+  user: User
+}
+
+export interface RegisterBody {
+  email: string
+  password: string
+  full_name?: string | null
+}
+
+export interface LoginBody {
+  email: string
+  password: string
+}
+
+// ---------------------------------------------------------------------------
+// İlanlar (backend/schemas.py → ListingOut / ListingWithMeta / ListingDetailOut)
+// ---------------------------------------------------------------------------
+export interface Listing {
+  id: number
+  owner_id: number
+  brand: string
+  model: string
+  model_year: number
+  km: number
+  engine_cc: number | null
+  engine_power_hp: number | null
+  door_count: number | null
+  equipment: string | null
+  fuel_type: string | null
+  transmission: string | null
+  body_type: string | null
+  color: string | null
+  city: string | null
+  seller_type: string | null
+  drive_type: string | null
+  damage_record: number
+  damage_unspecified: number
+  title: string | null
+  description: string | null
+  photo_url: string | null
+  photo_urls: string[]
+  asking_price: number
+  predicted_price: number
+  lower_bound: number
+  upper_bound: number
+  diff_pct: number
+  is_deal: boolean
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ListingWithMeta extends Listing {
+  is_saved: boolean
+  owner_email: string | null
+}
+
+export interface ListingComparison {
+  asking_price: number
+  predicted_price: number
+  lower_bound: number
+  upper_bound: number
+  diff_pct: number
+  is_deal: boolean
+  deal_threshold_pct: number
+  comparable_summary: ComparableSummary
+}
+
+export interface ListingDetail extends ListingWithMeta {
+  comparison: ListingComparison
+  comparables: Comparable[]
+  explanation: Explanation
+  reason_summary: string
+  gider_ozeti: GiderOzeti | null
+}
+
+/** İlan oluşturma gövdesi: araç künyesi + satıcının ilan bilgileri. */
+export interface ListingCreateBody extends VehicleInput {
+  asking_price: number
+  title?: string | null
+  description?: string | null
+  photo_urls?: string[]
+}
+
+export interface SavedListing {
+  listing: Listing
+  created_at: string
+}
+
+
+// ---------------------------------------------------------------------------
 // Seçim durumu (sayfalar arasında taşınan)
 // ---------------------------------------------------------------------------
 export interface VehicleSelection {

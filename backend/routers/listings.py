@@ -2,7 +2,13 @@
 
 Erişim kuralı:
     * Okuma (listeleme, detay, fırsatlar, kıyaslama) — ziyaretçiye açık.
-    * Yazma (oluşturma, güncelleme, silme) — giriş zorunlu ve yalnızca sahibi.
+    * Yazma (oluşturma, güncelleme, silme, fotoğraf yükleme) — giriş zorunlu
+      ve yalnızca sahibi.
+
+Fotoğraflar iki adımda yüklenir: önce ``POST /listings/upload-photos``
+dosyaları diske yazıp URL listesi döndürür, sonra bu URL'ler ``POST /listings``
+gövdesindeki ``photo_urls`` alanıyla ilana bağlanır. Böylece form henüz
+gönderilmeden yüklenen görseller ilan oluşmadan önizlenebilir.
 """
 
 from __future__ import annotations
@@ -10,7 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 
 from backend.db.models import Listing, SavedListing, User
@@ -27,6 +33,8 @@ from backend.schemas import (
     PricePreviewOut,
     PricePreviewRequest,
 )
+from backend.services import uploads
+from backend.services.expenses import gider_ozeti
 from backend.services.market import get_market_service
 from backend.services.valuation import get_valuation_service
 
@@ -250,6 +258,21 @@ def get_listing(listing_id: int, db: DbSession, user: OptionalUser) -> ListingDe
     saved = _saved_ids(db, user, [listing.id])
     emails = _owner_emails(db, [listing])
 
+    # 2026 devir/MTV gider özeti: vitrin detayında alıcıya toplam maliyeti
+    # gösterir. Hesaplanamazsa detay yine açılır; alan boş kalır.
+    try:
+        expenses = gider_ozeti(
+            tahmini_fiyat=listing.predicted_price,
+            model_yili=float(listing.model_year),
+            motor_hacmi=listing.engine_cc,
+            brand=listing.brand,
+            body_type=listing.body_type,
+            fuel_type=listing.fuel_type,
+        )
+    except Exception:  # noqa: BLE001 - gider özeti detayı engellememeli
+        logger.exception("İlan detayında gider özeti hesaplanamadı: id=%s", listing.id)
+        expenses = None
+
     base = _to_meta(listing, saved, emails)
     return ListingDetailOut(
         **base.model_dump(),
@@ -257,7 +280,81 @@ def get_listing(listing_id: int, db: DbSession, user: OptionalUser) -> ListingDe
         comparables=comps,
         explanation=ExplanationResponse(**{**explanation, "summary": reason_summary}),
         reason_summary=reason_summary,
+        gider_ozeti=expenses,
     )
+
+
+# ---------------------------------------------------------------------------
+# Fotoğraf yükleme (giriş zorunlu)
+# ---------------------------------------------------------------------------
+@router.post(
+    "/listings/upload-photos",
+    response_model=list[str],
+    status_code=status.HTTP_201_CREATED,
+    summary="İlan fotoğraflarını yükle",
+)
+async def upload_photos(
+    user: CurrentUser,
+    files: list[UploadFile] = File(..., description="1–5 adet JPG/PNG/WebP"),
+) -> list[str]:
+    """Yüklenen fotoğrafları diske yazar ve erişilebilir URL'lerini döndürür.
+
+    Kurallar:
+        * 1–5 dosya.
+        * Tür dosya içeriğinden doğrulanır: JPEG, PNG veya WebP.
+        * Dosya başına en fazla 5 MB.
+
+    Her ihlal, hangi dosyanın neden reddedildiğini söyleyen **422** ve Türkçe
+    bir mesajla döner. Hiçbir dosya kısmen kaydedilmez: önce tüm dosyalar
+    doğrulanır, sonra yazılır.
+    """
+    if not files:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="En az 1 fotoğraf yüklemelisiniz.",
+        )
+
+    if len(files) > uploads.MAX_PHOTOS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"En fazla {uploads.MAX_PHOTOS} fotoğraf yükleyebilirsiniz.",
+        )
+
+    # --- Doğrulama (yazmadan önce) ---------------------------------------
+    checked: list[tuple[bytes, str]] = []
+    for index, file in enumerate(files, start=1):
+        data = await file.read()
+        label = file.filename or f"{index}. dosya"
+
+        if not data:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"“{label}” boş bir dosya.",
+            )
+        if len(data) > uploads.MAX_PHOTO_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    f"“{label}” 5 MB sınırını aşıyor. Her fotoğraf en fazla "
+                    "5 MB olabilir."
+                ),
+            )
+
+        extension = uploads.sniff_extension(data)
+        if extension is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    f"“{label}” desteklenen bir görsel değil. Yalnızca "
+                    f"{uploads.ALLOWED_LABELS} yükleyebilirsiniz."
+                ),
+            )
+        checked.append((data, extension))
+
+    # --- Kaydetme ---------------------------------------------------------
+    urls = [uploads.save_photo(data, extension) for data, extension in checked]
+    logger.info("Fotoğraf yüklendi: kullanıcı=%s adet=%s", user.id, len(urls))
+    return urls
 
 
 # ---------------------------------------------------------------------------
@@ -280,7 +377,19 @@ def create_listing(
     title = data.pop("title", None)
     description = data.pop("description", None)
     photo_url = data.pop("photo_url", None)
+    raw_photo_urls = data.pop("photo_urls", None)
     vehicle = {field: data.get(field) for field in _VEHICLE_FIELDS}
+
+    # Fotoğraf adresleri yalnızca bu uygulamanın ürettiği yollar olabilir.
+    try:
+        photo_urls = uploads.clean_photo_urls(raw_photo_urls)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+        ) from error
+
+    # Kapak fotoğrafı: açıkça verilmediyse listenin ilki.
+    cover = (photo_url or "").strip() or (photo_urls[0] if photo_urls else None)
 
     result = service.valuate(vehicle)
     diff_pct, is_deal = service.deal_metrics(asking_price, result.prediction)
@@ -290,7 +399,8 @@ def create_listing(
         asking_price=asking_price,
         title=title or f"{vehicle['brand']} {vehicle['model']} {int(vehicle['model_year'])}",
         description=description,
-        photo_url=photo_url,
+        photo_url=cover,
+        photo_urls=uploads.dumps_urls(photo_urls),
         predicted_price=result.prediction,
         lower_bound=result.lower,
         upper_bound=result.upper,
@@ -334,6 +444,33 @@ def update_listing(
             detail="Güncellenecek alan belirtilmedi.",
         )
 
+    # Fotoğraf listesi ve kapak ayrı ele alınır: ikisi birlikte tutarlı
+    # kalmalı (kapak her zaman listenin ilk elemanı).
+    photo_urls_given = "photo_urls" in changes
+    cover_given = "photo_url" in changes
+    new_photo_urls = changes.pop("photo_urls", None)
+    new_cover = changes.pop("photo_url", None)
+
+    removed_photos: list[str] = []
+    if photo_urls_given:
+        try:
+            cleaned = uploads.clean_photo_urls(new_photo_urls)
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
+            ) from error
+
+        old_photos = uploads.loads_urls(listing.photo_urls)
+        removed_photos = [url for url in old_photos if url not in cleaned]
+        listing.photo_urls = uploads.dumps_urls(cleaned)
+        # Kapak açıkça verilmediyse listenin ilki olur; liste boşsa kapak da boş.
+        if not cover_given:
+            listing.photo_url = cleaned[0] if cleaned else None
+
+    if cover_given:
+        cover = (new_cover or "").strip() or None
+        listing.photo_url = cover
+
     # Değerlemeyi etkileyen alanlar mı değişti?
     affects_valuation = any(
         field in changes for field in ("asking_price", "km", "model_year",
@@ -348,6 +485,11 @@ def update_listing(
 
     db.commit()
     db.refresh(listing)
+
+    # Diskten kaldırılan fotoğraflar, veritabanı işlemi başarılı olduktan
+    # sonra silinir: bir hata olursa dosyalar kaybolmuş olmaz.
+    if removed_photos:
+        uploads.delete_photos(removed_photos)
 
     saved = _saved_ids(db, user, [listing.id])
     return _to_meta(listing, saved, {user.id: user.email})
@@ -369,8 +511,15 @@ def delete_listing(listing_id: int, db: DbSession, user: CurrentUser) -> None:
             detail="Yalnızca kendi ilanınızı silebilirsiniz.",
         )
 
+    # İlanla birlikte yüklenmiş fotoğraflar da diskten kaldırılır; aksi hâlde
+    # sahipsiz dosyalar birikir.
+    photos = uploads.loads_urls(listing.photo_urls)
+    if listing.photo_url and listing.photo_url not in photos:
+        photos.append(listing.photo_url)
+
     db.delete(listing)
     db.commit()
+    uploads.delete_photos(photos)
     logger.info("İlan silindi: id=%s sahip=%s", listing_id, user.id)
 
 

@@ -93,7 +93,13 @@ class Listing(Base):
 
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Kapak fotoğrafı. Her zaman ``photo_urls``ın ilk elemanıdır; ayrı sütun
+    # olarak durur çünkü liste kartları yalnızca kapak görselini ister ve
+    # eski kayıtlar bu alanı kullanmaya devam eder.
     photo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Satıcının yüklediği tüm fotoğraflar, JSON dizi metni olarak.
+    # (SQLite'ta JSON sütun tipi yoktur; metin + yardımcı okuyucu kullanılır.)
+    photo_urls: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # --- Satıcının istediği fiyat ----------------------------------------
     asking_price: Mapped[float] = mapped_column(Float, nullable=False)
