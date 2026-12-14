@@ -1,7 +1,13 @@
 # ---------------------------------------------------------------------------
-# Makine Öğrenmesi Tabanlı Dinamik Araç Değerleme Platformu
+# Araç Değer — Makine Öğrenmesi Tabanlı Dinamik 2. El Araç Değerleme
+# ve Piyasa Analiz Platformu · Python bağımlılıkları
+#
 # Python 3.11+ (geliştirme ortamı: 3.12)
 # Kurulum:  pip install -r requirements.txt
+#
+# Not: numpy 1.26.4 olarak sabitlenmiştir; shap 0.46.0 ile uyumlu tek sürümdür.
+# `pip install shap` numpy'yi 2.x'e yükseltirse kilidi bozar — bu durumda
+# `pip install "numpy==1.26.4" "shap==0.46.0"` komutunu tekrar çalıştırın.
 # ---------------------------------------------------------------------------
 
 # --- Veri bilimi çekirdeği ---
