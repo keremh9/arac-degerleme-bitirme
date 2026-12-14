@@ -3,13 +3,23 @@
 import type { ReactNode } from 'react'
 
 import logoUrl from '../assets/logo.png'
+import logoDarkUrl from '../assets/logo-dark.png'
+import { useTheme } from '../state/theme'
 
 // ---------------------------------------------------------------------------
 // Logo
 // ---------------------------------------------------------------------------
-// Tek kullanım: üst çubuk. Oran korunur, renk değiştirilmez.
+// Tek kullanım: üst çubuk. Oran korunur, orijinal dosyaya dokunulmaz.
+//
+// Aydınlık modda kullanıcının eklediği orijinal `logo.png` birebir gösterilir.
+// Gece modunda koyu lacivert "Araç" harfleri koyu lacivert zeminde kaybolduğu
+// için ayrı üretilmiş `logo-dark.png` kullanılır: yalnızca "Araç" pikselleri
+// kırık beyaza (#F8FAFC) çevrilmiştir; turuncu "Değer" etiketi ve saydam
+// arka plan (alpha) hiç değiştirilmemiştir.
 export function Logo({ alt = 'Araç Değer' }: { alt?: string }) {
-  return <img src={logoUrl} alt={alt} />
+  const { theme } = useTheme()
+
+  return <img src={theme === 'dark' ? logoDarkUrl : logoUrl} alt={alt} />
 }
 
 // ---------------------------------------------------------------------------

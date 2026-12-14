@@ -5,11 +5,13 @@
 //
 //   İlanlar   → herkese açık vitrin (#/ilanlar)
 //   İlan Ver  → kehribar vurgulu; giriş yoksa önce üye penceresi açılır
-//   Tema      → ay/güneş düğmesi; aydınlık ↔ gece modu (seçim kalıcı)
 //   Hesap     → ziyaretçi: "Giriş Yap / Üye Ol"
 //               üye     : yalnızca kullanıcının adı + aşağı ok; üzerine
 //                         gelindiğinde/tıklandığında açılır menü çıkar:
 //                           İlanlarım · Kaydettiklerim · Bilgilerimi Düzenle · Çıkış Yap
+//   Tema      → en sağdaki ay/güneş kaydırmalı anahtarı; aydınlık ↔ gece
+//               modu (seçim kalıcı). Hesap menüsünün sağında durur ki
+//               "İlanlar / İlan Ver / Hesap" üçlüsü kesintisiz kalsın.
 //
 // Adım izleyici yalnızca değerleme akışında (Araç Seçimi → Km & Hasar →
 // Analiz Raporu) anlamlıdır; vitrin, ilan detayı ve ilan verme sayfalarında
@@ -137,8 +139,6 @@ export function Header({
 
           <span className="header-divider" aria-hidden="true" />
 
-          <ThemeToggle />
-
           {user ? (
             <AccountMenu
               user={user}
@@ -154,6 +154,8 @@ export function Header({
               </button>
             </div>
           )}
+
+          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -161,11 +163,16 @@ export function Header({
 }
 
 // ---------------------------------------------------------------------------
-// Tema düğmesi
+// Tema anahtarı
 // ---------------------------------------------------------------------------
-// Ay / güneş ikonu: hangi temaya geçileceğini değil, **şu anki** temayı
-// gösterir (gece modunda ay). Erişilebilir ad `<html data-theme>` ile birlikte
-// güncellenir; `aria-pressed` gece modunun açık olduğunu bildirir.
+// Hap biçiminde yana kaydırmalı anahtar. Kapsülün solunda Ay, sağında Güneş
+// durur; topuz gece modunda solda (Ay üzerinde), aydınlık modda sağda (Güneş
+// üzerinde) bulunur. İki ikon her durumda yalnızca bir kez çizilir: etkin
+// olan ikon topuzun içinde, diğeri kanalın karşı ucunda durur. Böylece
+// "Ay solda / Güneş sağda" yerleşimi hiç bozulmaz.
+//
+// Erişilebilirlik: `role="switch"` + `aria-checked` gece modunun açık olup
+// olmadığını bildirir; ad `<html data-theme>` ile birlikte duyurulur.
 function ThemeToggle() {
   const { theme, toggleTheme } = useTheme()
   const dark = theme === 'dark'
@@ -173,37 +180,68 @@ function ThemeToggle() {
   return (
     <button
       type="button"
-      className="btn btn-sm theme-toggle"
+      role="switch"
+      className="theme-switch"
       onClick={toggleTheme}
+      aria-checked={dark}
       aria-label="Tema değiştir"
-      aria-pressed={dark}
       title={dark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
     >
-      {dark ? (
-        // Ay: gece modu etkin.
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path
-            d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.9 8.9 0 1 0 11.1 11.1Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-        </svg>
-      ) : (
-        // Güneş: aydınlık mod etkin.
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-          <path
-            d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
+      <span className="theme-switch-track" aria-hidden="true">
+        <span className="theme-switch-slot" data-side="left">
+          {dark ? null : <MoonIcon />}
+        </span>
+        <span className="theme-switch-slot" data-side="right">
+          {dark ? <SunIcon /> : null}
+        </span>
+      </span>
+      <span className="theme-switch-thumb" aria-hidden="true">
+        {dark ? <MoonIcon /> : <SunIcon />}
+      </span>
     </button>
+  )
+}
+
+function MoonIcon() {
+  return (
+    <svg
+      className="theme-switch-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.9 8.9 0 1 0 11.1 11.1Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function SunIcon() {
+  return (
+    <svg
+      className="theme-switch-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="4.1" fill="none" stroke="currentColor" strokeWidth="1.9" />
+      <path
+        d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }
 
