@@ -3,8 +3,9 @@
 //
 // Tüm sayfalarda sabittir. Adım izleyici değerleme akışının neresinde
 // olduğumuzu gösterir: 1. Araç Seçimi → 2. Km & Hasar → 3. Analiz Raporu.
-// Logoya basmak her zaman yeni bir değerlemeye başlar: önceki araç seçimi
-// sıfırlanır ve akış 1. adımdan açılır.
+// Logoya basmak seçim hafızasını sıfırlar ve kullanıcıyı en baştaki açılış
+// sayfasına (anasayfa) döndürür; "Aracını Değerle" düğmesi ise doğrudan
+// 1. Adım: Araç Seçimi ekranını açar.
 
 import { Fragment } from 'react'
 
@@ -14,7 +15,7 @@ import { Logo } from './ui'
 export interface HeaderProps {
   step: Step
   onNavigate: (step: Step) => void
-  /** Logoya basıldığında: akışı sıfırlayıp araç seçiminden başlatır. */
+  /** Logoya basıldığında: seçim hafızasını sıfırlayıp açılış sayfasına döner. */
   onRestart: () => void
 }
 
@@ -38,7 +39,7 @@ export function Header({ step, onNavigate, onRestart }: HeaderProps) {
           type="button"
           className="brand"
           onClick={onRestart}
-          aria-label="Araç Değer — yeni değerlemeye başla"
+          aria-label="Araç Değer — açılış sayfasına dön"
         >
           <Logo />
           <span className="brand-tagline">2. El Araç Değerleme</span>

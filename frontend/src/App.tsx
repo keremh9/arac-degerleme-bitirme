@@ -10,9 +10,14 @@
 // Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor). Böylece tarayıcı
 // geri/ileri tuşları sorunsuz çalışır ve sayfa yenilendiğinde seçim durur.
 //
-// Üst çubuktaki logoya veya ana sayfadaki "Aracını Değerle" düğmesine basmak
-// **her zaman yeni bir değerleme** başlatır: akış EMPTY_FLOW'a sıfırlanır ve
-// araç seçimi (Marka kolonu) boş açılır; önceki aracın seçimi hatırlanmaz.
+// Üst çubuktaki logo ile ana sayfadaki "Aracını Değerle" düğmesi iki farklı
+// yere gider; ikisi de seçim hafızasını EMPTY_FLOW'a sıfırlar:
+//
+//   logo                → açılış sayfası (anasayfa)
+//   "Aracını Değerle"   → 1. Adım: Araç Seçimi (secim)
+//
+// Böylece logoya basan kullanıcı en başa döner, değerlemeye başlayan kullanıcı
+// ise doğrudan Marka kolonundan başlar; önceki aracın seçimi hatırlanmaz.
 
 import { useCallback, useEffect, useState } from 'react'
 
@@ -168,14 +173,24 @@ export function App() {
 
   // --- Adım geçişleri ----------------------------------------------------
   /**
-   * Yeni değerleme: akış tamamen sıfırlanır ve araç seçimi boş açılır.
-   * Ana sayfadaki "Aracını Değerle" ve üst çubuktaki logo bu yolu kullanır,
-   * böylece önceki değerlemeden kalan seçim asla hatırlanmaz.
+   * Ana sayfadaki "Aracını Değerle": akış sıfırlanır ve doğrudan 1. Adım:
+   * Araç Seçimi (secim) ekranı boş açılır. Önceki değerlemeden kalan seçim
+   * asla hatırlanmaz.
    */
-  const restartFlow = useCallback(() => {
+  const startValuation = useCallback(() => {
     setCalculationError(null)
     setCalculating(false)
     goTo('secim', EMPTY_FLOW)
+  }, [goTo])
+
+  /**
+   * Üst çubuktaki logo: akış sıfırlanır ve kullanıcı en baştaki açılış
+   * sayfasına (anasayfa) döner. Seçim hafızası yine tamamen temizlenir.
+   */
+  const goHome = useCallback(() => {
+    setCalculationError(null)
+    setCalculating(false)
+    goTo('anasayfa', EMPTY_FLOW)
   }, [goTo])
 
   const continueToKm = useCallback(() => {
@@ -252,13 +267,13 @@ export function App() {
         return <ReportPage flow={flow} onEdit={editInformation} />
       case 'anasayfa':
       default:
-        return <HomePage onStart={restartFlow} />
+        return <HomePage onStart={startValuation} />
     }
   }
 
   return (
     <div className="page">
-      <Header step={flow.step} onNavigate={navigateStep} onRestart={restartFlow} />
+      <Header step={flow.step} onNavigate={navigateStep} onRestart={goHome} />
       <main className="main">{renderPage()}</main>
       <Footer
         onNavigate={(step) => {

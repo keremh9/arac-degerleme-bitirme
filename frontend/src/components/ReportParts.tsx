@@ -230,12 +230,42 @@ export function ShapCard({
     )
   }
 
-  // Pozitif ve negatif katkılar birleştirilir, mutlak büyüklüğe göre sıralanır.
-  const factors = [...explanation.top_positive, ...explanation.top_negative].sort(
-    (a, b) => Math.abs(b.contribution) - Math.abs(a.contribution),
+  // İki ayrı grup: fiyatı artıranlar ve düşürenler. Her grup kendi içinde
+  // mutlak TL büyüklüğüne göre sıralanır ve en fazla 3 etken gösterilir.
+  // Çubuk uzunlukları iki grupta ortak ölçek kullanır, böylece gruplar
+  // birbiriyle karşılaştırılabilir kalır.
+  const byMagnitude = (list: typeof explanation.top_positive) =>
+    [...list].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, 3)
+
+  const positiveFactors = byMagnitude(explanation.top_positive)
+  const negativeFactors = byMagnitude(explanation.top_negative)
+
+  const maxAbs = Math.max(
+    ...[...positiveFactors, ...negativeFactors].map((factor) => Math.abs(factor.contribution)),
+    1,
   )
 
-  const maxAbs = Math.max(...factors.map((factor) => Math.abs(factor.contribution)), 1)
+  const renderFactor = (factor: (typeof positiveFactors)[number]) => {
+    const positive = factor.contribution >= 0
+    // Tek yönlü çubuk: uzunluk mutlak TL katkısına göre 0–100%
+    const width = (Math.abs(factor.contribution) / maxAbs) * 100
+    return (
+      <div className="factor" key={factor.feature}>
+        <div className="factor-head">
+          <span className="factor-label">{factor.label}</span>
+          <span className="factor-amount" data-sign={positive ? 'positive' : 'negative'}>
+            {formatSignedPrice(factor.contribution)}
+          </span>
+        </div>
+        <div className="factor-bar" aria-hidden="true">
+          <span data-sign={positive ? 'positive' : 'negative'} style={{ width: `${width}%` }} />
+        </div>
+      </div>
+    )
+  }
+
+  // Özet cümlesi düz Türkçe metindir; olası yıldız (*) işaretleri temizlenir.
+  const summaryText = explanation.summary ? explanation.summary.replace(/\*/g, '').trim() : ''
 
   return (
     <section className="card" aria-labelledby="shap-baslik">
@@ -244,56 +274,37 @@ export function ShapCard({
           <h2 className="card-title" id="shap-baslik">
             Fiyatı Neler Etkiledi?
           </h2>
-          <p className="card-note">
-            SHAP ile hesaplanan gerçek katkılar · TL cinsinden
-          </p>
+          <p className="card-note">Bu aracın fiyatını yukarı ve aşağı çeken başlıca etkenler</p>
         </div>
         <span className="tag">Shapley</span>
       </div>
 
       <div className="card-body">
-        <div className="factor-list">
-          {factors.map((factor) => {
-            const positive = factor.contribution >= 0
-            // Tek yönlü çubuk: uzunluk mutlak TL katkısına göre 0–100%
-            const width = (Math.abs(factor.contribution) / maxAbs) * 100
-            return (
-              <div className="factor" key={factor.feature}>
-                <div className="factor-head">
-                  <span className="factor-label">{factor.label}</span>
-                  <span className="factor-amount" data-sign={positive ? 'positive' : 'negative'}>
-                    {formatSignedPrice(factor.contribution)}
-                  </span>
-                </div>
-                <div className="factor-bar" aria-hidden="true">
-                  <span
-                    data-sign={positive ? 'positive' : 'negative'}
-                    style={{ width: `${width}%` }}
-                  />
-                </div>
-              </div>
-            )
-          })}
+        <div className="factor-groups">
+          <div className="factor-group">
+            <h3 className="factor-group-title" data-sign="positive">
+              Fiyatı Artıran Başlıca Etkenler
+            </h3>
+            {positiveFactors.length > 0 ? (
+              <div className="factor-list">{positiveFactors.map(renderFactor)}</div>
+            ) : (
+              <p className="factor-empty">Fiyatı artıran belirgin bir etken yok.</p>
+            )}
+          </div>
+
+          <div className="factor-group">
+            <h3 className="factor-group-title" data-sign="negative">
+              Fiyatı Düşüren Başlıca Etkenler
+            </h3>
+            {negativeFactors.length > 0 ? (
+              <div className="factor-list">{negativeFactors.map(renderFactor)}</div>
+            ) : (
+              <p className="factor-empty">Fiyatı düşüren belirgin bir etken yok.</p>
+            )}
+          </div>
         </div>
 
-        <div className="factor-legend">
-          <span className="legend-item">
-            <span className="legend-swatch" data-sign="positive" aria-hidden="true" />
-            Fiyatı yukarı çekiyor
-          </span>
-          <span className="legend-item">
-            <span className="legend-swatch" data-sign="negative" aria-hidden="true" />
-            Fiyatı aşağı çekiyor
-          </span>
-          <span style={{ marginLeft: 'auto' }} aria-hidden="true">
-            Toplam +{formatNumber(explanation.total_positive)} / −
-            {formatNumber(Math.abs(explanation.total_negative))}
-          </span>
-        </div>
-
-        {explanation.summary ? (
-          <p className="summary-line">{explanation.summary}</p>
-        ) : null}
+        {summaryText ? <p className="summary-line">{summaryText}</p> : null}
       </div>
     </section>
   )

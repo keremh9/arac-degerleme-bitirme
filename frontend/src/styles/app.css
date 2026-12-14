@@ -1608,40 +1608,48 @@
   color: var(--negative);
 }
 
-.factor-legend {
+/* İki grup: fiyatı artıranlar ve düşürenler. Gruplar alt alta durur ve
+   aralarında ince bir ayırıcı çizgi bulunur. */
+.factor-groups {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.factor-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.factor-group + .factor-group {
+  padding-top: var(--space-5);
   border-top: 1px solid var(--line);
+}
+
+.factor-group-title {
   font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--ink-muted);
 }
 
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.factor-group-title[data-sign='positive'] {
+  color: var(--positive);
 }
 
-.legend-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
+.factor-group-title[data-sign='negative'] {
+  color: var(--negative);
 }
 
-.legend-swatch[data-sign='positive'] {
-  background: var(--positive);
-}
-
-.legend-swatch[data-sign='negative'] {
-  background: var(--negative);
+.factor-empty {
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
 }
 
 .summary-line {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
   padding: var(--space-3) var(--space-4);
   border-left: 3px solid var(--brand);
   background: var(--panel-sunken);
