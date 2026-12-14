@@ -3,10 +3,10 @@
    ---------------------------------------------------------------------------
    Kurumsal finans/ekspertiz ürünü kimliği:
 
-   * Zemin  : kurumsal taş grisi (#F1F5F9), kart beyaz (#FFFFFF)
+   * Zemin  : kurumsal gri (#E2E8F0), kart beyaz (#FFFFFF)
    * Metin  : koyu lacivert/antrasit (#0F172A)
    * Vurgu  : kehribar/altın sarısı (#D97706)
-   * Çerçeve: ince ve keskin — 1px solid #E2E8F0
+   * Çerçeve: ince ve keskin — 1px solid #CBD5E1
 
    Tipografi: yalnızca Inter. Başka font ailesi yüklenmez.
    Tüm sayısal değerlerde tabular-nums zorunludur.
@@ -17,17 +17,19 @@
 
   /* --- Zemin ve yüzeyler ------------------------------------------------ */
   /* --ground: sayfanın en arka planı. Beyaz kartların (--panel) üzerinde
-     net biçimde ayrışması için kurumsal taş grisi seçildi; #F8FAFC beyaz
-     kartla arasındaki fark neredeyse görünmüyordu. */
-  --ground: #f1f5f9;
-  /* --ground-deep: daha koyu bir kademe (hover, görsel yer tutucu, iskelet). */
-  --ground-deep: #e2e8f0;
+     net biçimde ayrışması için belirgin soğuk kurumsal gri seçildi. */
+  --ground: #e2e8f0;
+  /* --ground-deep: ikincil çökük zemin — hover, görsel yer tutucu, iskelet. */
+  --ground-deep: #cbd5e1;
   --panel: #ffffff;
   --panel-sunken: #f8fafc;
 
   /* --- Çerçeve: ince ve keskin ------------------------------------------ */
-  --line: #e2e8f0;
-  --line-strong: #cbd5e1;
+  /* Kart kenarlığı: --ground üzerinde beyaz kartın sınırını çizer. */
+  --line: #cbd5e1;
+  /* Dekoratif vurgu çizgisi: --line'dan bir kademe koyu ki hiyerarşi
+     korunsun (ikisi eşitlenirse ayırıcı roller birbirine karışırdı). */
+  --line-strong: #94a3b8;
   /* Form denetimi sınırı: zeminde 3,2:1, beyazda 3,4:1 (WCAG 1.4.11). */
   --control-line: #7d8da3;
 
@@ -35,7 +37,10 @@
   --ink: #0f172a;
   --ink-soft: #1e293b;
   --ink-muted: #52647c;
-  --ink-faint: #64748b;
+  /* --ink-faint: ikincil/ipucu metni. En koyu zemin olan --ground-deep
+     (#CBD5E1) üzerinde de 4,5:1 eşiğini geçer (4,66:1); #E2E8F0'da 5,61:1,
+     beyazda 6,92:1. --ink-muted'tan hâlâ bir kademe açıktır, hiyerarşi korunur. */
+  --ink-faint: #4b5b71;
   --ink-inverse: #ffffff;
 
   /* --- Marka: kehribar -------------------------------------------------- */
@@ -62,6 +67,21 @@
   --negative: #b91c1c;
   --negative-wash: #fef2f2;
   --negative-line: #fecaca;
+
+  /* --- Fiyat baremi (5 kademe) ------------------------------------------ */
+  /* Düşükten yükseğe okunur bir renk geçişi: yeşil → lacivert → kırmızı.
+     Aynı sıra hem ana sayfadaki örnek bantta hem değerleme raporundaki
+     ibreli göstergede kullanılır; tek kaynak burasıdır. */
+  /* 1 — Fırsat / avantajlı: koyu zümrüt. */
+  --band-1: #16a34a;
+  /* 2 — Ortalama altı: yumuşak yeşil. */
+  --band-2: #22c55e;
+  /* 3 — Piyasa ortalaması: kurumsal lacivert (beyaz yazıyla 15:1). */
+  --band-3: #1e3a8a;
+  /* 4 — Ortalama üstü: sıcak kehribar. */
+  --band-4: #f59e0b;
+  /* 5 — Yüksek: kiremit / mercan kırmızısı. */
+  --band-5: #dc2626;
 
   /* --- Tipografi -------------------------------------------------------- */
   --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;

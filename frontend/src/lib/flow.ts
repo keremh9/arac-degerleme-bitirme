@@ -87,6 +87,33 @@ export const EMPTY_FLOW: FlowState = {
   ilanId: null,
 }
 
+/**
+ * Ana sayfadaki "En Çok Değerlenen Markalar" kartları.
+ *
+ * `catalog` alanı katalogdaki **gerçek** marka adıdır: Mercedes katalogda
+ * "Mercedes-Benz" olarak geçer, kartta ise kısa adı yazar. Eşleşme bu alan
+ * üzerinden kurulur; kart tıklandığında akışa `catalog` değeri yazılır ki
+ * SelectPage'in marka listesinde doğru satır seçili gelsin.
+ */
+export interface PopularBrand {
+  key: 'renault' | 'volkswagen' | 'fiat' | 'mercedes' | 'audi' | 'toyota' | 'honda' | 'opel'
+  /** Kartta görünen ad. */
+  label: string
+  /** Katalogdaki tam ad. */
+  catalog: string
+}
+
+export const POPULAR_BRANDS: PopularBrand[] = [
+  { key: 'renault', label: 'Renault', catalog: 'Renault' },
+  { key: 'volkswagen', label: 'Volkswagen', catalog: 'Volkswagen' },
+  { key: 'fiat', label: 'Fiat', catalog: 'Fiat' },
+  { key: 'mercedes', label: 'Mercedes', catalog: 'Mercedes-Benz' },
+  { key: 'audi', label: 'Audi', catalog: 'Audi' },
+  { key: 'toyota', label: 'Toyota', catalog: 'Toyota' },
+  { key: 'honda', label: 'Honda', catalog: 'Honda' },
+  { key: 'opel', label: 'Opel', catalog: 'Opel' },
+]
+
 /** Akışta araç seçiminin tamamlanmış olup olmadığı. */
 export function hasVehicle(state: FlowState): boolean {
   return Boolean(state.marka && state.model && state.yil && state.paket)

@@ -6,9 +6,10 @@
 //   2. Canlı piyasa göstergeleri — GET /market-trends'ten gelen gerçek
 //      rakamlar: kapsanan marka/model, Türkiye medyanı, en çok ilanı olan
 //      marka ve 2026 gider/vergi özeti.
-//   3. Metodoloji kartları — Nedir / Nasıl Hesaplıyoruz? / Önemli
-//      Bilgilendirme. Sayfa açıldığında göze batmaması için hero ve gösterge
-//      bandının altına yerleştirilir.
+//   3. En Çok Değerlenen Markalar — 8 marka, 4×2 ızgara (mobilde 2×4).
+//      Karta tıklamak değerleme akışını o marka seçili olarak başlatır.
+//   4. Metodoloji kartları — Nedir / Nasıl Hesaplıyoruz? / Önemli
+//      Bilgilendirme.
 //
 // Dil son kullanıcıya yöneliktir: model adı, doğruluk skoru, veri seti adı
 // gibi teknik terimler arayüzde gösterilmez.
@@ -17,7 +18,10 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { marketApi } from '../api/client'
 import type { MarketTrends } from '../api/types'
+import { POPULAR_BRANDS } from '../lib/flow'
+import type { PopularBrand } from '../lib/flow'
 import { formatCount, formatNumber, formatPrice, formatPriceNumber } from '../lib/format'
+import { BrandLogo } from './BrandLogo'
 import { EmptyState, ErrorState, SectionHeading, SkeletonBlock } from './ui'
 
 // 5 bantlı örnek gösterge: medyan piyasa değerinin katları. Bantlar medyan
@@ -33,9 +37,12 @@ const BAND_DEFINITIONS = [
 
 export function HomePage({
   onStart,
+  onPickBrand,
   onBrowseListings,
 }: {
   onStart: () => void
+  /** Marka kartı: değerleme o marka seçili olarak başlar. */
+  onPickBrand: (catalogBrand: string) => void
   onBrowseListings: () => void
 }) {
   const [trends, setTrends] = useState<MarketTrends | null>(null)
@@ -217,6 +224,21 @@ export function HomePage({
           </div>
         ) : null}
 
+        {/* --- En Çok Değerlenen Markalar -------------------------------- */}
+        <section className="section brands-section" aria-labelledby="markalar-baslik">
+          <SectionHeading
+            title="En Çok Değerlenen Markalar"
+            note="Türkiye genelinde en sık piyasa değeri sorgulanan markaları tek tıkla seçip değerleme başlatabilirsiniz."
+            id="markalar-baslik"
+          />
+
+          <div className="brand-grid">
+            {POPULAR_BRANDS.map((brand) => (
+              <BrandCard key={brand.key} brand={brand} onPick={() => onPickBrand(brand.catalog)} />
+            ))}
+          </div>
+        </section>
+
         {/* --- Metodoloji kartları -------------------------------------- */}
         <section className="section method-section" aria-label="Nasıl çalışır">
           <SectionHeading
@@ -328,5 +350,33 @@ export function HomePage({
         ) : null}
       </div>
     </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Marka kartı
+// ---------------------------------------------------------------------------
+// Kart tamamı bir düğmedir: klavyeyle de (Enter/Space) çalışır ve tek bir
+// dokunma hedefi oluşturur. Logolar `BrandLogo` içindeki monokrom SVG'lerden
+// gelir; hover'da kehribar kenarlık + hafif yükselme CSS'te tanımlıdır.
+function BrandCard({ brand, onPick }: { brand: PopularBrand; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="brand-card"
+      onClick={onPick}
+      aria-label={`${brand.label} markasıyla değerleme başlat`}
+    >
+      <span className="brand-card-logo" aria-hidden="true">
+        <BrandLogo brand={brand.key} size={30} />
+      </span>
+      <span className="brand-card-name">{brand.label}</span>
+      <span className="brand-card-action">
+        Değerini Hesapla
+        <span className="brand-card-arrow" aria-hidden="true">
+          →
+        </span>
+      </span>
+    </button>
   )
 }

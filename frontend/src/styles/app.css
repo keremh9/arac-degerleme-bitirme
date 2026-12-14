@@ -137,8 +137,10 @@
 }
 
 .step[aria-current='step'] .step-num {
-  background: var(--brand);
-  border-color: var(--brand);
+  /* Düğme dolgusu --brand-strong (#b45309) kullanılır: beyaz yazıyla 5,0:1.
+     --brand (#d97706) 3,2:1'de kalıyordu, 12px yazı için yetersizdi. */
+  background: var(--brand-strong);
+  border-color: var(--brand-strong);
   color: var(--ink-inverse);
 }
 
@@ -149,7 +151,9 @@
 }
 
 .step-sep {
-  color: var(--line-strong);
+  /* Dekoratif bir çizgi değil, ekranda okunan bir ayırıcı işaret: bu yüzden
+     çizgi rengi (--line-strong) yerine ikincil metin rengi kullanır. */
+  color: var(--ink-faint);
   font-size: var(--text-xs);
   flex-shrink: 0;
 }
@@ -590,6 +594,13 @@
   background: rgba(217, 119, 6, 0.16);
 }
 
+/* Seçili bant, kendi kademe rengiyle ince bir alt çizgi alır: hangi bandın
+   seçili olduğu renkten bağımsız olarak okunur. */
+.gauge-band[aria-pressed='true'] .gauge-band-bar {
+  outline: 1px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 1px;
+}
+
 .gauge-band-bar {
   height: 40px;
   border-radius: 2px;
@@ -602,7 +613,28 @@
   position: absolute;
   inset: auto 0 0 0;
   background: var(--brand);
-  opacity: 0.85;
+  opacity: 0.9;
+}
+
+/* Bant renkleri: düşükten yükseğe yeşil → lacivert → kırmızı.
+   Sıra sabittir ve rapor sayfasındaki ibreli göstergedeki renklerle aynıdır. */
+.gauge-band:nth-child(1) .gauge-band-bar span {
+  background: var(--band-1);
+}
+.gauge-band:nth-child(2) .gauge-band-bar span {
+  background: var(--band-2);
+}
+/* Koyu lacivert bant, lacivert hero kartı içinde kaybolmasın diye açık bir
+   halkayla çevrilir; dolgu rengi yine kurumsal laciverttir. */
+.gauge-band:nth-child(3) .gauge-band-bar span {
+  background: var(--band-3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+.gauge-band:nth-child(4) .gauge-band-bar span {
+  background: var(--band-4);
+}
+.gauge-band:nth-child(5) .gauge-band-bar span {
+  background: var(--band-5);
 }
 
 .gauge-band[aria-pressed='true'] .gauge-band-bar span {
@@ -685,12 +717,11 @@
   margin-top: var(--space-9);
 }
 
-/* Metodoloji bölümü ilk ekranda göze batmaz: hero ve gösterge bandının
-   ardından, kaydırınca görünür. (Piksel değeri değil ölçü token'ı
-   kullanılır; 1440×1000 ve 1280×800 ekranlarda bölümün üst kenarı ekran
-   yüksekliğinin altında kalır.) */
+/* Metodoloji bölümü marka kartlarının hemen ardından gelir. Buradaki 300px
+   boşluk (Faz 2.6'ya kadar) 4'lü istatistik kartları ile bu bölüm arasında
+   amaçsız bir dikey çukur bırakıyordu; artık normal bölüm aralığı kullanılır. */
 .method-section {
-  margin-top: 300px;
+  margin-top: var(--space-8);
 }
 
 .section-head {
@@ -837,7 +868,8 @@
 }
 
 .crumb-sep {
-  color: var(--line-strong);
+  /* Breadcrumb oku da metin olarak okunur; çizgi rengi kontrastı yetmez. */
+  color: var(--ink-faint);
 }
 
 /* 4 kolon: Marka → Model → Yıl → Paket */
@@ -1475,20 +1507,22 @@
   border-right: 0;
 }
 
+/* Bant renkleri: ana sayfadaki örnek bantla birebir aynı hiyerarşi.
+   3. kademe kurumsal laciverttir; beyaz yazıyla 15:1 kontrast verir. */
 .dial-track span:nth-child(1) {
-  background: #fde68a;
+  background: var(--band-1);
 }
 .dial-track span:nth-child(2) {
-  background: #fcd34d;
+  background: var(--band-2);
 }
 .dial-track span:nth-child(3) {
-  background: #f59e0b;
+  background: var(--band-3);
 }
 .dial-track span:nth-child(4) {
-  background: #d97706;
+  background: var(--band-4);
 }
 .dial-track span:nth-child(5) {
-  background: #92400e;
+  background: var(--band-5);
 }
 
 /* İbre: tahminin bant içindeki konumu. */
@@ -1524,11 +1558,25 @@
 }
 
 .dial-labels span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   font-size: 10px;
   font-weight: var(--weight-medium);
   line-height: 1.25;
   color: var(--ink-faint);
   text-align: center;
+}
+
+/* Kademe işaretçisi: pasifken görünmez, aktifken kendi bant rengini taşır. */
+.dial-marker {
+  display: block;
+  width: 100%;
+  max-width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: transparent;
 }
 
 .dial-labels span[data-active='true'] {
@@ -3640,4 +3688,115 @@
   width: 18px;
   height: 18px;
   border-radius: 4px;
+}
+
+/* ===========================================================================
+   En Çok Değerlenen Markalar
+   =========================================================================== */
+
+.brands-section {
+  margin-top: var(--space-8);
+}
+
+/* 4×2 ızgara; mobilde 2×4'e iner. */
+.brand-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.brand-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+
+/* Hover: kehribar kenarlık + hafif yükselme. */
+.brand-card:hover {
+  border-color: var(--brand);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
+  transform: translateY(-2px);
+}
+
+.brand-card-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  background: var(--panel-sunken);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.brand-card:hover .brand-card-logo {
+  color: var(--brand-deep);
+  border-color: var(--brand-line);
+}
+
+.brand-card-name {
+  margin-top: var(--space-1);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+/* Aksiyon metni: hover'da kehribara döner ki tıklanabilirlik belli olsun. */
+.brand-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted);
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+.brand-card:hover .brand-card-action {
+  color: var(--brand-deep);
+}
+
+.brand-card-arrow {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.brand-card:hover .brand-card-arrow {
+  transform: translateX(3px);
+}
+
+@media (max-width: 1080px) {
+  .brand-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .brand-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .brand-card {
+    padding: var(--space-4);
+  }
+
+  .brand-card-logo {
+    width: 44px;
+    height: 44px;
+  }
 }

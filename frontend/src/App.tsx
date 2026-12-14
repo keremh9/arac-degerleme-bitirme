@@ -244,6 +244,21 @@ export function App() {
   }, [goTo])
 
   /**
+   * Ana sayfadaki marka kartı: akış sıfırlanır ve 1. Adım, **o marka seçili**
+   * olarak açılır. `catalog` değeri katalogdaki gerçek marka adıdır
+   * (örn. "Mercedes-Benz"); SelectPage marka listesini yükleyip bu satırı
+   * seçili gösterir ve model listesini otomatik açar.
+   */
+  const startValuationWithBrand = useCallback(
+    (brand: string) => {
+      setCalculationError(null)
+      setCalculating(false)
+      goTo('secim', { ...EMPTY_FLOW, marka: brand })
+    },
+    [goTo],
+  )
+
+  /**
    * Üst çubuktaki logo: akış sıfırlanır ve kullanıcı en baştaki açılış
    * sayfasına (anasayfa) döner. Seçim hafızası yine tamamen temizlenir.
    */
@@ -467,7 +482,13 @@ export function App() {
         )
       case 'anasayfa':
       default:
-        return <HomePage onStart={startValuation} onBrowseListings={() => navigateStep('ilanlar')} />
+        return (
+          <HomePage
+            onStart={startValuation}
+            onPickBrand={startValuationWithBrand}
+            onBrowseListings={() => navigateStep('ilanlar')}
+          />
+        )
     }
   }, [
     calculate,
@@ -494,6 +515,7 @@ export function App() {
     setVites,
     specsLoaded,
     startValuation,
+    startValuationWithBrand,
     toggleMine,
     user,
     backToSelection,

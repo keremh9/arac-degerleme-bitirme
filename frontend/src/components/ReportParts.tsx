@@ -107,6 +107,21 @@ const DIAL_LABELS = [
   'Yüksek',
 ] as const
 
+/**
+ * Bant kademesinin renk belirteci.
+ *
+ * Renkler `theme.css`'teki `--band-1..5` üzerinden gelir; böylece ana
+ * sayfadaki örnek bant ile buradaki ibreli gösterge **aynı** hiyerarşiyi
+ * kullanır. 3. kademe kurumsal laciverttir ve beyaz yazıyla okunur.
+ */
+const DIAL_COLORS = [
+  'var(--band-1)',
+  'var(--band-2)',
+  'var(--band-3)',
+  'var(--band-4)',
+  'var(--band-5)',
+] as const
+
 export function ValueCard({ data }: { data: PredictionResponse }) {
   const { valuation } = data
   const { prediction, lower, upper, coverage } = valuation
@@ -159,12 +174,23 @@ export function ValueCard({ data }: { data: PredictionResponse }) {
           <span />
           <span className="dial-needle" style={{ left: `${needleLeft}%` }} />
         </div>
-        <div className="dial-labels" aria-hidden="true">
-          {DIAL_LABELS.map((label, index) => (
-            <span key={label} data-active={index === bandIndex ? 'true' : undefined}>
-              {label}
-            </span>
-          ))}
+        <div className="dial-labels">
+          {DIAL_LABELS.map((label, index) => {
+            const active = index === bandIndex
+            return (
+              <span key={label} data-active={active ? 'true' : undefined}>
+                {/* Aktif kademe, kendi renk kademesinden ince bir çizgi alır.
+                    Metnin rengi koyu kalır: 10px yeşil/kırmızı yazı beyaz
+                    zeminde okunmaz, çizgi ise rengi güvenle taşır. */}
+                <span
+                  className="dial-marker"
+                  aria-hidden="true"
+                  style={active ? { background: DIAL_COLORS[index] } : undefined}
+                />
+                {label}
+              </span>
+            )
+          })}
         </div>
         <div className="dial-scale num">
           <span>{formatPriceNumber(lower)} TL</span>
