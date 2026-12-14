@@ -491,23 +491,9 @@
   max-width: 34rem;
 }
 
-.hero-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 5px 10px;
-  border: 1px solid var(--navy-line);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.06);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: #fbbf24;
-}
-
+/* Rozet kaldırıldı (Faz 2.6): başlık hero metninin ilk öğesidir, bu yüzden
+   üstten boşluk almaz — aksi hâlde boş bir şerit kalırdı. */
 .hero h1 {
-  margin-top: var(--space-4);
   font-size: var(--text-4xl);
   font-weight: var(--weight-bold);
   line-height: 1.1;

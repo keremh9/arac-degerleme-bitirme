@@ -94,7 +94,6 @@ export function HomePage({
       <section className="hero">
         <div className="shell hero-inner">
           <div className="hero-copy">
-            <span className="hero-eyebrow">İkinci el araç değerleme · 2026</span>
             <h1>
               Aracınızın piyasa değerini
               <br />

@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------------
    Kurumsal finans/ekspertiz ürünü kimliği:
 
-   * Zemin  : açık gri (#F8FAFC), kart beyaz (#FFFFFF)
+   * Zemin  : kurumsal taş grisi (#F1F5F9), kart beyaz (#FFFFFF)
    * Metin  : koyu lacivert/antrasit (#0F172A)
    * Vurgu  : kehribar/altın sarısı (#D97706)
    * Çerçeve: ince ve keskin — 1px solid #E2E8F0
@@ -16,8 +16,12 @@
   color-scheme: light;
 
   /* --- Zemin ve yüzeyler ------------------------------------------------ */
-  --ground: #f8fafc;
-  --ground-deep: #f1f5f9;
+  /* --ground: sayfanın en arka planı. Beyaz kartların (--panel) üzerinde
+     net biçimde ayrışması için kurumsal taş grisi seçildi; #F8FAFC beyaz
+     kartla arasındaki fark neredeyse görünmüyordu. */
+  --ground: #f1f5f9;
+  /* --ground-deep: daha koyu bir kademe (hover, görsel yer tutucu, iskelet). */
+  --ground-deep: #e2e8f0;
   --panel: #ffffff;
   --panel-sunken: #f8fafc;
 
