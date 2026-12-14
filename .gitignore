@@ -18,6 +18,8 @@ ml/artifacts/*
 # Faz 2.2 üretim artefaktları
 models/*
 !models/.gitkeep
+# Klasör açıklaması (artefakt değil, dokümantasyon)
+!models/README.md
 
 # ---------------------------------------------------------------------------
 # Python

@@ -1,295 +1,386 @@
 # Araç Değer
 
-**Türkiye ikinci el otomobil pazarı için kurumsal değerleme ve piyasa analizi platformu.**
+**Makine Öğrenmesi Tabanlı Dinamik 2. El Araç Değerleme ve Piyasa Analiz Platformu**
 
-Araç Değer, TÜBİTAK 2209-A kapsamında açık kaynak olarak yayımlanmış 197.873 satırlık gerçek ilan veri seti üzerinde eğitilmiş bir makine öğrenmesi modeliyle (LightGBM, **R² = 0,9724**) araç fiyatı tahmin eder; tahminin yanında konformal güven aralığı, SHAP tabanlı karar açıklaması, gerçek veri setinden emsal karşılaştırması ve 2026 yılı resmî tarifelerine göre hesaplanmış devir/vergi/sigorta gider özeti üretir.
+İstanbul Topkapı Üniversitesi · Mühendislik ve Doğa Bilimleri Fakültesi · Yazılım Mühendisliği Bölümü
+Mezuniyet Projesi (2026–2027 Güz) — **Mehmet Kerem HAKAN** · Danışman: **Dr. Öğr. Üyesi Güneş Küçükyazıcı**
 
 ---
 
 ## Proje Özeti
 
-Platform, ikinci el araç alım–satımında fiyatın **neden** oluştuğunu ve işlemin **toplam maliyetini** birlikte gösteren dört adımlı bir değerleme akışı ve bu akışın üzerine kurulu bir **ilan vitrini** sunar:
+İkinci el araç piyasasında fiyatlar çoğunlukla satıcı beklentisine göre belirlenir; benzer
+özellikteki araçlar arasında bile büyük farklar oluşur. Mevcut ilan platformlarındaki
+değerleme araçları ise genellikle marka, model yılı ve kilometre üzerinden tek bir ortalama
+rakam verir; **fiyatın neden oluştuğunu** ve **işlemin toplam maliyetini** göstermez.
 
-1. **Açılış ve Piyasa Nabzı** — gerçek veri setinden beslenen dört gösterge kartı (analiz edilen ilan sayısı, model doğruluğu, kapsanan marka/model sayısı, Türkiye geneli medyan piyasa değeri) ve metodoloji bilgilendirmesi.
-2. **Araç Seçimi** — veri setinden türetilmiş hiyerarşik katalog üzerinden Marka → Model → Yıl → Paket seçimi. Serbest metin girişi kapalıdır; seçim yalnızca katalogdan yapılır.
-3. **Kilometre ve Ağır Hasar** — 0–400.000 km arası kaydırmalı kilometre seçimi ve ağır hasar kaydı beyanı.
-4. **Sonuç ve Analiz Raporu** — net piyasa değeri, konformal güven aralığı, beş bantlı gösterge, SHAP karar analizi, emsal karşılaştırması, fiyat koçu ve 2026 gider/vergi özeti.
+Araç Değer, TÜBİTAK 2209-A kapsamında açık kaynak yayımlanmış **197.873 satırlık gerçek ilan
+veri seti** üzerinde eğitilmiş LightGBM modeliyle (test **R² = 0,9724**) bir aracın piyasa
+değerini tahmin eder; tahminin yanında **konformal güven aralığı**, **SHAP tabanlı fiyat
+açıklaması**, gerçek veri setinden **emsal karşılaştırması** ve 2026 yılı resmî tarifelerine
+göre **noter devir / MTV / trafik sigortası** gider özeti üretir. Platformun üzerine kurulu
+ilan vitriniyle kullanıcılar hesapladıkları aracı gerçek fotoğraflarla ilan olarak
+yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
 
-Bunlara ek olarak üyelik tabanlı dört sayfa bulunur:
-
-- **İlanlar Vitrini** (`#/ilanlar`) — üyelerin yayımladığı gerçek fotoğraflı ilanların üç kolonlu vitrini, kaydetme ve ilan silme.
-- **İlan Detayı** (`#/ilan/<id>`) — kart tıklaması pencere değil **tam sayfa** açar: fotoğraf galerisi (tıklayınca tam ekran büyütme; ok tuşları ve `Esc` ile gezinme), teknik künye, satıcı açıklaması, model karşılaştırması ve 2026 gider özeti. Adres paylaşılabilir, geri tuşu vitrine döner.
-- **İlan Ver** (`#/ilan-ver`) — seçilen aracın bilgileri ve model tahmini hazır gelir; satıcı başlık, serbest açıklama, istenen fiyat, il ve gerçek fotoğrafları ekleyerek ilanı yayımlar. **İstenen Satış Fiyatı** yalnızca rakam kabul eder ve yazarken `1.300.000` biçiminde noktalanır.
-- **Kaydettiklerim** (`#/kaydedilenler`) — kullanıcının favori ilanları (giriş zorunlu).
-
-Rapor üretilirken hiçbir tutar tahmin edilmez veya uydurulmaz: tüm vergi ve masraf kalemleri `backend/data/tarifeler_2026.json` dosyasındaki resmî tarifelerden, deterministik Python fonksiyonlarıyla hesaplanır.
-
----
-
-## Kullanılan Teknolojiler
-
-### Makine Öğrenmesi
-
-| Bileşen | Sürüm / Yöntem |
-|---|---|
-| Model | LightGBM (gradyan artırma), `lgbm_real_v2.joblib` |
-| Ön işleme | scikit-learn `ColumnTransformer` — `SimpleImputer`, `OneHotEncoder`, `TargetEncoder` |
-| Açıklanabilirlik | `shap.TreeExplainer` |
-| Güven aralığı | Konformal tahmin (split conformal), `interval_calibrator_v2.joblib` |
-| Veri | pandas, numpy |
-
-### Backend
-
-| Bileşen | Sürüm |
-|---|---|
-| Python | 3.11+ (geliştirme ortamı 3.12) |
-| Web çatısı | FastAPI 0.128.8 |
-| ASGI sunucusu | Uvicorn 0.31.1 |
-| Doğrulama | Pydantic 2.12.5 / pydantic-settings 2.16.2 |
-| Veritabanı | SQLAlchemy 2.0 (SQLite) |
-| Kimlik doğrulama | PyJWT (PBKDF2 parola hashleme) |
-| Test | pytest 8.x, httpx TestClient |
-
-### Frontend
-
-| Bileşen | Sürüm |
-|---|---|
-| React | 18.3.1 |
-| TypeScript | 5.6.3 (strict) |
-| Derleme | Vite 5.4.11 |
-| Tipografi | `@fontsource-variable/inter` (tek font ailesi) |
-
-Arayüzde tek bir tipografi ailesi (Inter) kullanılır; fiyat, kilometre, vergi ve oran alanlarının tamamı `font-variant-numeric: tabular-nums` ile hizalanır.
+> Rapor üretilirken hiçbir tutar tahmin edilmez veya uydurulmaz: tüm vergi ve masraf kalemleri
+> `backend/data/tarifeler_2026.json` dosyasındaki resmî tarifelerden, deterministik Python
+> fonksiyonlarıyla hesaplanır.
 
 ---
 
-## Veri Seti ve ML Model Metrikleri
+## Temel Özellikler
+
+### Değerleme
+
+- **3 adımlı değerleme sihirbazı** — Araç Seçimi → Km & Hasar → Analiz Raporu. Serbest metin
+  girişi yoktur; seçim yalnızca veri setinden türetilmiş hiyerarşik katalogdan yapılır
+  (Marka → Model → Yıl → Paket; **44 marka / 532 model**).
+- **LightGBM regresyon modeli** — test setinde **R² = 0,9724**, RMSE 157.986,66 TL,
+  MAE 78.385,83 TL; 5 katlı çapraz doğrulamada R² = 0,9679 ± 0,0039.
+- **Konformal tahmin (%80 güven aralığı)** — dağılımdan bağımsız (distribution-free) aralık;
+  hedeflenen %80 kapsamaya karşı gerçekleşen kapsama **%80,49**, medyan aralık genişliği
+  179.298 TL. Aralık, tahmin büyüklüğüne göre dört segmentte kalibre edilir ve veri setinde
+  seyrek temsil edilen araçlar için yenilik (novelty) katsayısıyla genişletilir.
+- **SHAP (SHapley Additive exPlanations) açıklaması** — her tahmin için fiyatı artıran ve
+  düşüren başlıca etkenler TL cinsinden; arayüzde iki ayrı grupta (yeşil / kırmızı) çubuklarla.
+- **Emsal karşılaştırması ve piyasa nabzı** — gerçek veri setinden emsal medyanı ve aralığı,
+  marka/yakıt/yıl bazlı piyasa dağılımı.
+- **Katalog ve düşük veri işareti** — 5 kayıttan az kombinasyonlar `dusuk_veri: true` ile
+  işaretlenir; veri setinde hiç kaydı olmayan popüler modeller `ek_katalog.json` üzerinden
+  eklenir ve aynı şekilde yıldızlanır. Bilinmeyen araç için model sessizce bir varsayılana
+  yuvarlanmaz: `POST /predict` **422** döner.
+
+### Gider Hesaplayıcı (2026)
+
+- **Noter satış ve devir masrafı** — nispi harç (binde 2, alt sınırlı) + noter ücreti (harcın
+  %30'u) + tescil belgesi değerli kağıt bedeli + yazı ücreti; istenirse plaka basım ücreti.
+- **2026 yıllık MTV** — aracın vergi yaşı ve motor hacmine göre (I) sayılı tarifeden, iki
+  taksit tutarıyla.
+- **Zorunlu trafik sigortası ve kasko** — 4. basamak referans primi ve segment bazlı kasko
+  bandı; her satırda hasarsızlık basamağı uyarısı.
+- Motor hacmi bilinmeyen paketlerde varsayılan dilim kullanılır ve bu durum kullanıcıya açık
+  bir notla bildirilir.
+
+### Üyelik ve İlan
+
+- **Üyelik sistemi** — e-posta/şifre (PBKDF2 ile hash) **ve** Google OAuth (`id_token`);
+  aynı kişi iki yolla da giriş yapabilir. JWT `localStorage`'da saklanır.
+- **Çok fotoğraflı ilan yayınlama** — 1–5 adet JPG/PNG/WebP; tür **magic byte** imzasından
+  doğrulanır, dosya adları UUID4'tür, 5 MB/dosya sınırı vardır.
+- **İlan galerisi ve ilan detay sayfası** — paylaşılabilir tam sayfa adres (`#/ilan/<id>`),
+  tam ekran galeri (ok tuşları + `Esc`), teknik künye, model karşılaştırması, 2026 gider özeti.
+- **Satıcı gizliliği** — e-posta ve tam soyad hiçbir koşulda dönmez; yalnızca maskelenmiş ad
+  (`Kerem H.`). Telefon yalnızca satıcı açıkça izin verdiyse gösterilir. Kural sunucuda tek
+  yerde (`backend/services/privacy.py`) uygulanır.
+- **Fiyat koçu** — istenen fiyat yazılırken konformal aralıkla karşılaştırılır
+  ("Piyasa aralığında", "Tahminin %X altında — Fırsat etiketi alır", "Tahminin %X üzerinde").
+
+### Arayüz
+
+- **Kurumsal tasarım** — Inter tek font ailesi, gri zemin + beyaz kart, kehribar vurgu;
+  sayısal alanların tamamı `tabular-nums` ile hizalı.
+- **Orijinal marka vektör logoları** — `simple-icons@14.5.0` paketinden (Renault, Volkswagen,
+  Fiat, Mercedes, Audi, Toyota, Honda, Opel) `currentColor` ile boyanır.
+- **Aydınlık / Gece modu** — `data-theme` belirteciyle, `localStorage` kalıcı; React
+  yüklenmeden önce çalışan önyükleme betiği sayesinde beyaz parlama yok. Üst çubuktaki
+  kaydırmalı Ay/Güneş anahtarı (`role="switch"`) ile anında geçiş. Gece modunda koyu lacivert
+  "Araç" yazısının okunabilmesi için logonun ayrı bir **`logo-dark.png`** sürümü kullanılır;
+  orijinal `logo.png` olduğu gibi korunur.
+
+---
+
+## Teknoloji Yığını
+
+| Katman | Teknolojiler |
+|---|---|
+| **Makine öğrenmesi** | Python 3.11+, LightGBM 4.x, scikit-learn 1.7, SHAP 0.46, pandas, numpy (1.26.4), joblib |
+| **Backend** | FastAPI 0.128, Uvicorn 0.31, Pydantic v2, SQLAlchemy 2.0 (SQLite), PyJWT, google-auth, httpx |
+| **Frontend** | React 18.3, TypeScript 5.6 (strict), Vite 5.4, `@fontsource-variable/inter`, `simple-icons` 14.5 |
+| **Test / doğrulama** | pytest 8 (135 test), httpx TestClient, Playwright (tarayıcı doğrulaması), `tsc -b --noEmit` |
+
+---
+
+## Sistem Mimarisi
+
+```
+                    ┌─────────────────────────────────────────┐
+   Tarayıcı  ──────▶│  React + TypeScript (Vite, :5173)       │
+                    │  Hash yönlendirme · tema · oturum       │
+                    └───────────────┬─────────────────────────┘
+                                    │  /api  →  :8000   (Vite proxy)
+                    ┌───────────────▼─────────────────────────┐
+                    │  FastAPI (:8000)                        │
+                    │  routers/  auth · valuation · listings  │
+                    │            saved · system               │
+                    │  services/ valuation · catalog ·        │
+                    │            expenses · market ·          │
+                    │            privacy · uploads            │
+                    └───────┬───────────────────┬─────────────┘
+                            │                   │
+              ┌─────────────▼───────┐  ┌────────▼─────────────┐
+              │  ml/ (süreç içi)    │  │  SQLite + dosya sis. │
+              │  LightGBM, SHAP,    │  │  users · listings ·  │
+              │  konformal aralık   │  │  saved · history ·   │
+              └─────────────────────┘  │  uploads/            │
+                                       └──────────────────────┘
+```
+
+Model, ön işleme dönüştürücüsü, SHAP açıklayıcısı ve aralık kalibratörü uygulama ömrü boyunca
+bellekte bir kez yüklenir (`backend/services/valuation.py`). Veri seti (~198 bin satır) de
+tembel (lazy) olarak bir kez yüklenir (`backend/services/market.py`).
+
+---
+
+## Dizin Yapısı
+
+| Yol | Görev |
+|---|---|
+| `backend/` | FastAPI servisi — tüm uç noktalar, iş kuralları, kimlik doğrulama, SQLite katmanı |
+| `frontend/` | React + TypeScript + Vite arayüzü (değerleme sihirbazı, rapor, ilan vitrini, üyelik) |
+| `ml/` | Veri adaptasyonu, ön işleme, model eğitimi/ayarı, SHAP, konformal aralık, EDA |
+| `data/` | `raw/` ham veri setleri, `processed/` temizlenmiş çıktılar (telif/lisans nedeniyle depoya eklenmez) |
+| `models/` | Üretim model artefaktları (`lgbm_real_v2.joblib`, ön işleme, kalibratör, metrik JSON'ları — depoya eklenmez) |
+| `reports/` | EDA ve analiz raporları (`faz2_tubitak_eda_raporu.md`) |
+| `tests/` | pytest test paketi — katalog, gider, API, üyelik, fotoğraf, gizlilik |
+| `baslat.bat` | Windows tek tıkla başlatma — portları temizler, backend + frontend açar, tarayıcıyı getirir |
+| `requirements.txt` | Python bağımlılıkları (sürümleri sabitlenmiş) |
+| `pytest.ini` | pytest yapılandırması (`tests/` yolu, kısa çıktı) |
+| `.gitignore` | Veri, model, veritabanı, `node_modules`, `.env` ve yüklenen fotoğraflar hariç tutulur |
+
+```
+arac-degerleme-bitirme/
+├── backend/
+│   ├── main.py                  FastAPI uygulama fabrikası, /health, açılışta DB hazırlığı
+│   ├── config.py                Ortam değişkenlerinden okunan ayarlar (tek örnek)
+│   ├── schemas.py               Pydantic v2 istek/yanıt şemaları
+│   ├── security.py              PBKDF2 parola hashleme, JWT üretimi/doğrulaması, Google token
+│   ├── dependencies.py          DB oturumu, zorunlu/opsiyonel kimlik bağımlılıkları
+│   ├── routers/
+│   │   ├── valuation.py         /predict, /predict/what-if, /explain, /catalog,
+│   │   │                        /catalog/specs, /expenses, /comparables, /market-trends
+│   │   ├── auth.py              /auth/register, /login, /google, /me (GET · PATCH)
+│   │   ├── listings.py          /listings — oluşturma, listeleme, detay, güncelleme, silme,
+│   │   │                        fotoğraf yükleme, canlı fiyat önizlemesi, kıyaslama
+│   │   └── saved.py             /saved-listings — favori ilanlar
+│   ├── services/
+│   │   ├── valuation.py         Model yükleme (tek sefer), tahmin, güven aralığı paketleme
+│   │   ├── catalog.py           Hiyerarşik katalog (Marka→Model→Yıl→Paket), düşük veri işareti
+│   │   ├── expenses.py          2026 noter/plaka/MTV/sigorta hesabı (saf, deterministik)
+│   │   ├── market.py            Emsal araçlar ve piyasa özeti/trendleri
+│   │   ├── privacy.py           Satıcı adı maskeleme, telefon normalizasyonu, iletişim izni
+│   │   └── uploads.py           Fotoğraf doğrulama (magic byte), UUID ile kaydetme, silme
+│   ├── db/
+│   │   ├── database.py          Motor, oturum fabrikası, açılışta hafif göçler (ALTER TABLE)
+│   │   ├── models.py            users · listings · saved_listings · valuation_history
+│   │   └── seed.py              Yalnızca demo kullanıcı — sahte ilan/veri üretilmez
+│   ├── data/
+│   │   ├── tarifeler_2026.json  2026 resmî noter/MTV/sigorta tarifeleri
+│   │   └── ek_katalog.json      Veri setinde bulunmayan popüler modeller (29 model)
+│   └── uploads/                 Yüklenen ilan fotoğrafları (yalnızca .gitkeep izlenir)
+│
+├── frontend/
+│   ├── index.html               Kabuk, meta etiketleri, React öncesi tema önyüklemesi
+│   ├── vite.config.ts           /api ve /uploads → :8000 proxy
+│   ├── public/favicon.svg       Amblem
+│   └── src/
+│       ├── main.tsx             Kök render (ThemeProvider > SessionProvider > App)
+│       ├── App.tsx              Hash tabanlı yönlendirme ve akış durumu
+│       ├── theme.css            Tasarım belirteçleri; gece modunda yalnızca renkler ezilir
+│       ├── styles/              app.css (bileşen stilleri) + stil giriş noktası
+│       ├── assets/              logo.png (orijinal) ve logo-dark.png (gece sürümü)
+│       ├── api/                 client.ts (tek çıkış noktası), types.ts (backend şeması)
+│       ├── state/               session.tsx (JWT + kullanıcı), theme.tsx (aydınlık/gece)
+│       ├── lib/                 flow.ts (adımlar), cities.ts (15 il), format.ts (tr-TR)
+│       └── components/
+│           ├── Header.tsx             Logo, adım izleyici, İlanlar / İlan Ver, hesap, tema anahtarı
+│           ├── HomePage.tsx           Açılış — piyasa nabzı ve marka vitrini
+│           ├── SelectPage.tsx         Katalog kolonları (marka → model → yıl → paket)
+│           ├── KmDamagePage.tsx       Kilometre ve ağır hasar
+│           ├── ReportPage.tsx         Rapor akışı ve veri çekme
+│           ├── ReportParts.tsx        Değer kartı, SHAP, emsal, fiyat koçu, gider tablosu
+│           ├── ListingsPage.tsx       İlanlar vitrini
+│           ├── ListingDetailPage.tsx  Tam sayfa ilan detayı
+│           ├── ListingCard.tsx        Ortak ilan kartı
+│           ├── Lightbox.tsx           Tam ekran fotoğraf galerisi
+│           ├── CreateListingPage.tsx  İlan verme formu
+│           ├── VehiclePicker.tsx      İlan formu için katalog seçimi
+│           ├── PhotoUploader.tsx      Fotoğraf yükleme, kapak seçimi, silme
+│           ├── PriceCoachHint.tsx     Fiyat koçu ve piyasa etiketi
+│           ├── SavedListingsPage.tsx  Kaydedilen ilanlar
+│           ├── AuthModal.tsx          Giriş / Üye Ol penceresi
+│           ├── ProfileModal.tsx       Bilgilerimi düzenle (telefon + izin)
+│           ├── PhoneNotice.tsx        Telefon ekleme uyarı şeridi
+│           ├── GoogleSignInButton.tsx Resmî Google "G" düğmesi
+│           ├── Modal.tsx              Erişilebilir ortak pencere (ESC, odak tuzağı)
+│           ├── BrandLogo.tsx          simple-icons marka amblemleri
+│           ├── Footer.tsx             Kaynak ve yasal bilgilendirme
+│           └── ui.tsx                 Ortak yükleme/boş/hata bileşenleri
+│
+├── ml/
+│   ├── config.py                Tek doğruluk kaynağı: yollar, özellik listeleri, iş kuralları
+│   ├── data_adapter.py          TÜBİTAK CSV → proje şeması; temizlik ve iş kuralları
+│   ├── preprocessing.py         Sızıntısız sklearn Pipeline (imputer, encoder, scaler)
+│   ├── train.py                 Ridge / LightGBM / XGBoost karşılaştırması (sentetik veri)
+│   ├── train_real.py            Gerçek veri üzerinde v1 modeli
+│   ├── tune_real.py             Hiperparametre araması (14 aday) → v2 modeli
+│   ├── calibrate.py             Konformal aralık kalibrasyonu (%80 kapsama)
+│   ├── uncertainty.py           Aralık üretimi, segment kalibrasyonu, yenilik katsayısı
+│   ├── explain.py               SHAP TreeExplainer — TL cinsinden katkılar
+│   ├── simulate_data.py         Faz 1 sentetik veri üreteci (pipeline doğrulaması)
+│   ├── eda_tubitak.py           Veri seti keşifsel analizi
+│   └── artifacts/               Faz 1 model çıktıları (depoya eklenmez)
+│
+├── data/
+│   ├── raw/                     Ham veri setleri (tubitak/arac_veriseti.csv) — depoya eklenmez
+│   └── processed/               Temizlenmiş çıktılar — depoya eklenmez
+│
+├── models/                      Üretim artefaktları — depoya eklenmez (eğitimle üretilir)
+│
+├── reports/
+│   └── faz2_tubitak_eda_raporu.md   Veri seti EDA raporu (boyut, eksiklik, şema uyumu)
+│
+├── tests/
+│   ├── test_phase1_catalog_expenses.py  Katalog hiyerarşisi, 2026 tarifeleri, gider hesabı
+│   ├── test_phase23.py                  SHAP açıklaması ve konformal aralık
+│   ├── test_phase3_api.py               API uç noktaları, kimlik doğrulama, ilan CRUD
+│   ├── test_phase2_membership.py        Üyelik, fotoğraf yükleme, çok fotoğraflı ilan
+│   └── test_phase25_privacy.py          Satıcı maskelemesi, telefon izni, PATCH /auth/me
+│
+├── baslat.bat                   Windows tek tıkla başlatma
+├── requirements.txt             Python bağımlılıkları
+├── pytest.ini                   pytest yapılandırması
+└── .gitignore                   Hariç tutulan veri/model/sır dosyaları
+```
+
+Klasör bazlı ayrıntılı dokümantasyon: [`backend/`](backend/README.md) ·
+[`frontend/`](frontend/README.md) · [`ml/`](ml/README.md) · [`data/`](data/README.md) ·
+[`models/`](models/README.md) · [`reports/`](reports/README.md) · [`tests/`](tests/README.md)
+
+---
+
+## Veri Seti ve Model Metrikleri
 
 ### Veri Seti
 
 | Özellik | Değer |
 |---|---|
-| Kaynak | TÜBİTAK 2209-A projesi kapsamında açık kaynak yayımlanan ikinci el ilan veri seti |
-| Ham kayıt | 197.873 satır (temizlik sonrası) |
-| Eğitim / test bölünmesi | 158.298 / 39.575 (%80 / %20) |
+| Kaynak | TÜBİTAK 2209-A kapsamında açık kaynak yayımlanan ikinci el ilan veri seti (`tambiyusuf/car-market-analysis-tubitak`) |
+| Ham kayıt | 202.282 satır / 25 sütun |
+| Temizlik sonrası | 197.873 satır (tam tekrar %0,16; iş kuralları ile aykırı fiyat/yıl/km %1,99) |
+| Eğitim / test | 158.298 / 39.575 (%80 / %20) |
 | Kapsam | 44 marka, 532 model |
-| Özellikler | Yaş, kilometre, motor hacmi, motor gücü, yakıt, vites, kasa tipi, donanım, renk, il, çekiş, satıcı tipi, hasar kaydı ve türetilmiş oranlar |
+| Özellikler | Yaş, kilometre, motor hacmi, motor gücü, yakıt, vites, kasa tipi, donanım, renk, il, çekiş, satıcı tipi, hasar kaydı ve türetilmiş oranlar (yıllık km, yaş, güç/hacim vb.) |
 
-Temizlik adımları: tam tekrar eleme (%0,16), iş kuralları ile aykırı fiyat/yıl/km eleme (%1,99). İstatistiksel doldurma eğitim katında pipeline içinde yapılır; test verisinden öğrenilmez.
+İstatistiksel doldurma ve kodlama yalnızca eğitim katında `Pipeline` içinde `fit` edilir; test
+verisinden hiçbir istatistik öğrenilmez (data leakage yok).
 
-### Model Metrikleri (`lgbm_real_v2`)
+### Model Metrikleri — üretim modeli (`models/lgbm_real_v2_metrics.json`)
 
-| Metrik | Test (39.575 satır) | 5-kat çapraz doğrulama |
+| Metrik | Test (39.575 satır) | 5 katlı çapraz doğrulama |
 |---|---|---|
 | **R²** | **0,9724** | 0,9679 ± 0,0039 |
 | RMSE | 157.986,66 TL | 172.329,21 ± 11.719,13 TL |
 | MAE | 78.385,83 TL | 80.231,29 TL |
 
-Model seçimi yalnızca çapraz doğrulama RMSE'sine göre yapılmıştır; test seti seçimde kullanılmamıştır.
+### v1 → v2 karşılaştırması (`models/model_comparison_v1_v2.json`)
 
-### Güven Aralığı Kalibrasyonu
+| Model | Test R² | Test RMSE | CV RMSE | Seçim |
+|---|---|---|---|---|
+| LightGBM v1 (elle ayarlanmış) | 0,9721 | 158.779,43 TL | 173.921,21 ± 11.203,09 TL | — |
+| **LightGBM v2 (14 adaylı arama, üretimde)** | **0,9724** | **157.986,66 TL** | **172.329,21 ± 11.719,13 TL** | ✅ CV RMSE −%0,92 |
+
+Model seçimi **yalnızca** çapraz doğrulama RMSE'sine (`cv_rmse_mean`) göre yapılmıştır; test
+seti arama sırasında hiç kullanılmamış, yalnızca en sonda raporlanmıştır. Aksi hâlde test seti
+bir hiperparametre gibi harcanır ve karşılaştırma anlamsızlaşır.
+
+Faz 1'de sentetik veri üzerinde yapılan ilk karşılaştırmada (`ml/artifacts/model_metrics.json`)
+Ridge R² = 0,866, LightGBM R² = 0,966, XGBoost R² = 0,964 çıkmıştı; gerçek veriye geçildiğinde
+LightGBM üretim modeli olarak korundu.
+
+### Güven Aralığı Kalibrasyonu (`models/interval_calibration_report.json`)
 
 | Özellik | Değer |
 |---|---|
+| Yöntem | Çapraz konformal tahmin (cross-conformal, çapraz artıklar) |
 | Hedeflenen kapsama | %80 |
 | Gerçekleşen kapsama | %80,49 |
-| Medyan aralık genişliği | 179.298 TL |
+| Medyan / ortalama genişlik | 179.298,14 TL / 230.122,48 TL |
 | Kalibrasyon örneklemi | 39.575 |
-
-Aralık, tahmin büyüklüğüne göre dört segmente ayrılarak kalibre edilir; veri setinde seyrek temsil edilen araçlar için yenilik (novelty) katsayısıyla genişletilir.
-
----
-
-## Sistem Mimarisi ve Klasör Yapısı
-
-```
-arac-degerleme-bitirme/
-├── backend/                        FastAPI servisi
-│   ├── main.py                     Uygulama fabrikası, /health, yaşam döngüsü
-│   ├── config.py                   Ortam değişkenlerinden okunan ayarlar
-│   ├── schemas.py                  Pydantic v2 istek/yanıt modelleri
-│   ├── security.py                 Parola hashleme, JWT
-│   ├── dependencies.py             Oturum ve kullanıcı bağımlılıkları
-│   ├── routers/
-│   │   ├── valuation.py            /predict, /explain, /catalog, /expenses,
-│   │   │                           /comparables, /market-trends
-│   │   ├── auth.py                 /auth/*  (kayıt, giriş, oturum bilgisi)
-│   │   ├── listings.py             /listings/*  (ilan oluşturma, listeleme,
-│   │   │                           silme, fotoğraf yükleme)
-│   │   └── saved.py                /saved-listings/*  (ilan kaydetme)
-│   ├── services/
-│   │   ├── valuation.py            Model yükleme, tahmin, aralık
-│   │   ├── catalog.py              Hiyerarşik katalog (Marka→Model→Yıl→Paket)
-│   │   ├── expenses.py             2026 gider/vergi hesabı (deterministik)
-│   │   ├── uploads.py              Fotoğraf doğrulama, kaydetme, silme
-│   │   └── market.py               Piyasa özeti ve trendler
-│   ├── db/
-│   │   ├── database.py             Motor, oturum fabrikası ve hafif göçler
-│   │   ├── models.py               SQLAlchemy modelleri
-│   │   └── seed.py                 Yalnızca demo kullanıcı; sahte ilan yok
-│   ├── uploads/                    Yüklenen ilan fotoğrafları (depoya eklenmez)
-│   │   └── listings/               UUID adlı gerçek fotoğraf dosyaları
-│   └── data/
-│       ├── tarifeler_2026.json     2026 resmî noter/MTV/sigorta tarifeleri
-│       └── ek_katalog.json         Veri setinde bulunmayan popüler modeller
-│
-├── frontend/                       React + TypeScript + Vite
-│   └── src/
-│       ├── App.tsx                 Hash tabanlı sayfa yönlendirme, akış durumu
-│       ├── api/
-│       │   ├── client.ts           API istemcisi, hata normalizasyonu
-│       │   └── types.ts            Backend şemasının TS karşılıkları
-│       ├── state/
-│       │   └── session.tsx         Oturum bağlamı, JWT saklama
-│       ├── components/
-│       │   ├── Header.tsx          Logo, adım göstergesi, İlanlar / İlan Ver,
-│       │   │                       üye alanı (giriş, ilanlarım, çıkış)
-│       │   ├── HomePage.tsx        Sayfa 1 — açılış ve piyasa nabzı
-│       │   ├── SelectPage.tsx      Sayfa 2 — 4 kolonlu katalog seçimi
-│       │   ├── KmDamagePage.tsx    Sayfa 3 — kilometre ve hasar
-│       │   ├── ReportPage.tsx      Sayfa 4 — rapor akışı ve veri çekme
-│       │   ├── ReportParts.tsx     Değer kartı, SHAP, emsal, koç, gider tablosu
-│       │   ├── AuthModal.tsx       Giriş / üye ol penceresi (İlan Ver için uyarı)
-│       │   ├── Modal.tsx           Erişilebilir ortak pencere (ESC, odak tuzağı)
-│       │   ├── CreateListingPage.tsx  İlan verme formu ve yayımlama
-│       │   ├── ListingsPage.tsx    İlanlar vitrini ve ilan detayı
-│       │   ├── VehiclePicker.tsx   İlan formu için katalog seçimi
-│       │   ├── PhotoUploader.tsx   Gerçek fotoğraf yükleme, kapak, silme
-│       │   ├── PriceCoachHint.tsx  Fiyat koçu ve piyasa etiketi
-│       │   ├── Footer.tsx          Kaynak ve yasal bilgilendirme
-│       │   └── ui.tsx              Ortak yükleme/boş/hata bileşenleri
-│       ├── lib/
-│       │   ├── flow.ts             Akış durumu, adım tanımları, km sabitleri
-│       │   ├── cities.ts           İl listesi (model ile aynı 15 il)
-│       │   └── format.ts           tr-TR sayı/fiyat biçimlendirme
-│       ├── styles/                 Uygulama CSS'i
-│       └── theme.css               Tasarım token'ları (renk, tipografi, ölçü)
-│
-├── ml/                             Model eğitimi ve veri adaptasyonu
-│   ├── data_adapter.py             TÜBİTAK CSV → proje şeması dönüşümü
-│   ├── preprocessing.py            Ortak ön işleme
-│   ├── train_real.py               Gerçek veri üzerinde eğitim
-│   ├── tune_real.py                Hiperparametre araması
-│   ├── calibrate.py                Konformal aralık kalibrasyonu
-│   ├── explain.py                  SHAP açıklayıcı
-│   └── config.py                   Özellik listeleri, iş kuralları
-│
-├── models/                         Üretim artefaktları (depoya eklenmez)
-├── data/                           Ham ve işlenmiş veri (depoya eklenmez)
-├── tests/                          pytest test paketi
-├── reports/                        EDA ve analiz raporları
-└── requirements.txt
-```
-
-### API Uç Noktaları
-
-| Yöntem | Yol | Açıklama |
-|---|---|---|
-| `POST` | `/predict` | Fiyat tahmini, konformal aralık ve 2026 gider özeti |
-| `POST` | `/explain` | SHAP tabanlı karar açıklaması |
-| `POST` | `/expenses` | Yalnızca gider özeti (plaka değişimi anlık hesaplanır) |
-| `GET` | `/catalog` | Katalog seviyesi: marka / model / yıl / paket |
-| `GET` | `/catalog/specs` | Seçilen paketin teknik künyesi |
-| `GET` | `/comparables` | Veri setinden emsal araçlar |
-| `GET` | `/market-trends` | Piyasa özeti ve dağılım |
-| `GET` | `/health` | Servis, model ve veritabanı durumu |
-| `POST` | `/auth/register` | Üyelik oluşturma (ad soyad, e-posta, şifre) |
-| `POST` | `/auth/login` | Giriş; JWT döner |
-| `POST` | `/auth/google` | Google ID token ile giriş/üye ol |
-| `GET` | `/auth/me` | Oturum sahibinin bilgileri |
-| `PATCH` | `/auth/me` | Ad soyad, telefon ve telefon iletişim izni güncelleme |
-| `POST` | `/listings/upload-photos` | İlan fotoğrafı yükleme (1–5 dosya) |
-| `POST` | `/listings` | İlan oluşturma |
-| `GET` | `/listings` | İlan listesi (`?mine=true` ile yalnızca kendi ilanları) |
-| `GET` | `/listings/{id}` | İlan detayı, galeri ve 2026 gider özeti |
-| `PATCH` | `/listings/{id}` | İlan güncelleme (yalnızca sahibi) |
-| `DELETE` | `/listings/{id}` | İlan silme (yalnızca sahibi) |
-| `GET` | `/saved-listings` | Kaydedilen ilanlar |
-| `POST` | `/saved-listings/{id}` | İlanı kaydetme |
-| `DELETE` | `/saved-listings/{id}` | Kaydı kaldırma |
-
-Değerleme uç noktaları ziyaretçiye açıktır. Üyelik, ilan ve kaydetme uç noktaları `Authorization: Bearer <JWT>` başlığı ister; yetkisiz istekler `401`, başkasının ilanını değiştirme denemeleri `403` döner.
+| Yenilik (novelty) katsayısı | 1,3188 |
+| Negatif alt sınır / ters aralık | Yok |
 
 ---
 
-## Üyelik Sistemi
+## API Uç Noktaları
 
-- **Giriş / Üye Ol** — sağ üstteki üye alanından açılan tek pencere (`AuthModal`) iki sekmelidir: **Giriş Yap** ve **Üye Ol**. Üye Ol; ad soyad, e-posta ve en az 8 karakterli şifre ister. Başarılı giriş/kayıttan sonra JWT tarayıcıda saklanır ve kullanıcı kesintisiz olarak ilan akışına devam eder.
-- **İlan vermek için giriş zorunludur.** Giriş yapmamış bir ziyaretçi **İlan Ver** düğmesine ya da rapordaki **Bu Aracı İlan Olarak Yayınla** düğmesine bastığında pencere, *"İlan vermek için üye girişi yapmanız gerekmektedir."* uyarısıyla açılır.
-- **Girişli kullanıcı** için başlık alanında yalnızca **adı ve aşağı ok** görünür; menü hem üzerine gelince hem tıklanınca açılır: **İlanlarım · Kaydettiklerim · Bilgilerimi Düzenle · Çıkış Yap** (`Esc` ve dışarı tıklama kapatır).
-- **Telefon iletişim izni** — Üye Ol formunda telefon numarası ve *"İlanlarımda telefon numaram üzerinden bana ulaşılmasına izin veriyorum"* onay kutusu yer alır. İzin işaretlenmezse numara hiçbir ilanda görünmez; numara silinirse izin de kapanır (izinsiz numara tutarsız olurdu, sunucu `422` döner).
-- **Satıcı gizliliği** — vitrin ve ilan detayında satıcının e-postası veya tam soyadı **hiçbir koşulda** gösterilmez; yalnızca *Ad + soyadının ilk harfi* (`Kerem H.`) döner. Maskeleme sunucuda, tek bir yerde (`backend/services/privacy.py`) uygulanır; istemcide yeniden üretilmez.
-- **"Ara" düğmesi** — satıcı izin verdiyse ve numarası kayıtlıysa ilan detayında kehribar turuncu ahize ikonlu **Ara** düğmesi çıkar; tıklanınca numara görünür ve `tel:+90...` bağlantısıyla arama başlatılır. İzin yoksa düğme hiç çizilmez.
-- **Google ile Giriş** — yalnızca `AuthModal` penceresi içinde, resmî çok renkli Google "G" logosuyla. Ana sayfada veya üst çubukta ayrı bir Google düğmesi yoktur. `VITE_GOOGLE_CLIENT_ID` tanımsızsa düğme gizlenir, e-posta/şifre formu açık kalır. Telefonu olmayan Google kullanıcısına giriş sonrası *"İlanlarınızda alıcıların size ulaşabilmesi için telefon numaranızı profilinizden ekleyebilirsiniz."* uyarı şeridi gösterilir.
-- Pencere gezinmeyi tetiklemez; `ESC` ile kapanır, odak tuzağı ve `aria-modal` ile erişilebilirdir.
+| Yöntem | Yol | Açıklama | Erişim |
+|---|---|---|---|
+| `POST` | `/predict` | Fiyat tahmini, konformal aralık ve 2026 gider özeti | Herkese açık |
+| `POST` | `/predict/what-if` | Senaryo karşılaştırması (ör. km değişimi) | Herkese açık |
+| `POST` | `/explain` | SHAP tabanlı karar açıklaması | Herkese açık |
+| `POST` | `/expenses` | Yalnızca gider özeti | Herkese açık |
+| `GET` | `/catalog` | Katalog seviyesi: marka / model / yıl / paket | Herkese açık |
+| `GET` | `/catalog/specs` | Seçilen paketin teknik künyesi | Herkese açık |
+| `GET` | `/comparables` | Veri setinden emsal araçlar | Herkese açık |
+| `GET` | `/market-trends` | Piyasa özeti ve dağılım | Herkese açık |
+| `GET` | `/health` | Servis, model ve veritabanı durumu | Herkese açık |
+| `POST` | `/auth/register` | Üyelik oluşturma | — |
+| `POST` | `/auth/login` | Giriş; JWT döner | — |
+| `POST` | `/auth/google` | Google ID token ile giriş / üye ol | — |
+| `GET` | `/auth/me` | Oturum sahibinin bilgileri | JWT |
+| `PATCH` | `/auth/me` | Ad soyad, telefon ve iletişim izni güncelleme | JWT |
+| `GET` | `/listings` | İlan listesi (`?mine=true` → kendi ilanları) | Herkese açık |
+| `GET` | `/listings/{id}` | İlan detayı, galeri ve 2026 gider özeti | Herkese açık |
+| `POST` | `/listings/upload-photos` | Fotoğraf yükleme (1–5 dosya) | JWT |
+| `POST` | `/listings` | İlan oluşturma | JWT |
+| `POST` | `/listings/preview-price` | Kaydetmeden canlı fiyat koçu | Herkese açık |
+| `POST` | `/listings/compare` | İlanları modele göre kıyaslama | Herkese açık |
+| `PATCH` | `/listings/{id}` | İlan güncelleme (yalnızca sahibi) | JWT |
+| `DELETE` | `/listings/{id}` | İlan silme (yalnızca sahibi) | JWT |
+| `GET` | `/saved-listings` | Kaydedilen ilanlar | JWT |
+| `POST` | `/saved-listings/{id}` | İlanı kaydetme | JWT |
+| `DELETE` | `/saved-listings/{id}` | Kaydı kaldırma | JWT |
 
----
+Yetkisiz istekler `401`, başkasının ilanını değiştirme denemeleri `403`, katalogda bulunmayan
+araç `422` döner. İnteraktif dokümantasyon: <http://localhost:8000/docs>.
 
-## İlan Verme Akışı
+### Veritabanı Şeması
 
-İlan formuna iki noktadan girilir:
-
-1. **Başlıktaki "İlan Ver"** (`#/ilan-ver`) — araç, katalogdan Marka → Model → Yıl → Paket + Vites + Kilometre + Ağır Hasar seçilerek belirlenir; serbest metin girişi yoktur. Modelin tahmini piyasa değeri anında hesaplanır.
-2. **Rapordaki "Bu Aracı İlan Olarak Yayınla"** — rapor üzerinde seçilmiş olan aracın tüm teknik bilgileri (marka, model, yıl, paket, vites, kilometre, ağır hasar) hazır gelir.
-
-Form alanları:
-
-| Alan | Açıklama |
+| Tablo | İçerik |
 |---|---|
-| **Başlık** | Serbest metin; araçtan otomatik önerilir, tamamen düzenlenebilir |
-| **Açıklama** | Serbest çok satırlı metin: bakım geçmişi, boya/değişen parçalar, muayene tarihi, ekstralar, pazarlık payı. Yalnızca görüntülenir, model tahminini değiştirmez |
-| **İstenen fiyat (TL)** | Canlı **Fiyat Koçu**: "Piyasa aralığında", "Tahminin %X altında — Fırsat etiketi alır", "Tahminin %X üzerinde" |
-| **İl** | 15 il arasından seçim |
-| **Fotoğraflar** | Gerçek dosya yükleme: 1–5 JPG/PNG/WebP, önizleme, kapak seçimi, kaldırma |
+| `users` | E-posta/şifre hesabı ve/veya Google hesabı (`google_sub` benzersiz ama nullable), telefon + iletişim izni |
+| `listings` | İlan; model tahmini, güven aralığı ve fırsat göstergeleri **oluşturulduğu anda dondurulur** (snapshot) — model güncellendiğinde geçmiş ilanların etiketi değişmez |
+| `saved_listings` | Kullanıcı ↔ ilan favorisi (bileşik birincil anahtar) |
+| `valuation_history` | Değerleme kayıtları |
 
-**İlanı Yayınla** önce fotoğrafları `POST /listings/upload-photos` ile yükler, dönen gerçek URL'lerle `POST /listings` çağırır ve kullanıcıyı İlanlar vitrinine yönlendirir. İlk fotoğraf kapak olarak atanır.
-
----
-
-## Fotoğraf Yükleme
-
-`POST /listings/upload-photos` — `multipart/form-data`, `files` alanı, giriş zorunlu:
-
-- **Adet:** 1–5 dosya; sınırların dışında `422` ve Türkçe mesaj.
-- **Boyut:** dosya başına en fazla **5 MB**; aşılırsa `422`.
-- **Tür:** yalnızca `image/jpeg`, `image/png`, `image/webp`. Tür, dosya uzantısından değil **magic byte** imzasından doğrulanır; geçersiz içerik `422`.
-- **Adlandırma:** her dosya `UUID4` adıyla `backend/uploads/listings/` altına yazılır; orijinal dosya adı kullanılmaz (yol aşımı engellenir).
-- **Yanıt:** `["/uploads/listings/<uuid>.<ext>", ...]` — bu URL'ler `photo_urls` alanına yazılır.
-- Yükleme kısmen başarısız olursa hiçbir dosya kalıcı bırakılmaz. İlan silindiğinde veya fotoğrafları güncellendiğinde artık kullanılmayan dosyalar diskten kaldırılır.
-- Dosyalar `/uploads` yolundan statik olarak sunulur; Vite geliştirme sunucusu bu yolu `http://localhost:8000` adresine proxy'ler.
-- İlanın kapak fotoğrafı `photo_url`, tüm fotoğraflar `photo_urls` (JSON dizi metni) sütununda tutulur. Var olan SQLite veritabanı açılışta `ALTER TABLE` ile veri kaybı olmadan güncellenir.
-
-`backend/uploads/*` depoya eklenmez; yalnızca `backend/uploads/.gitkeep` izlenir.
+Var olan SQLite dosyası açılışta `ALTER TABLE` ile **veri kaybı olmadan** güncellenir
+(`backend/db/database.py` → `_apply_light_migrations`).
 
 ---
 
-## İlanlar Vitrini
-
-- Başlıktaki **İlanlar** (`#/ilanlar`) herkese açıktır.
-- **Boş durum:** sahte ilan veya stok fotoğraf gösterilmez; kurumsal bir boş kart ve **İlk İlanı Oluştur** düğmesi çıkar.
-- **Kart:** üç kolonlu temiz ızgara; gerçek kapak fotoğrafı ve fotoğraf sayısı rozeti, başlık ve araç kimliği, il, istenen fiyat, modele göre durum etiketi ("Piyasa Altı Fırsat", "Piyasa Değerinde", "Piyasa Üstü"). Üyelere **Kaydet**, ilan sahibine **İlanı Sil** görünür.
-- **Detay:** tüm yüklenen fotoğraflar arasında gezen galeri, teknik kimlik, satıcının tam açıklaması, model tahminiyle karşılaştırma ve 2026 devir/MTV gider özeti.
-
-
-### Katalog ve Düşük Veri İşareti
-
-Katalog, veri setindeki gerçek kombinasyonlardan üretilir ve her kombinasyon için kayıt sayısı döner. 5 kayıttan az kombinasyonlar `dusuk_veri: true` olarak işaretlenir; arayüzde gri ve `*` ile gösterilir, seçildiğinde tahmin sapması uyarısı verilir. Veri setinde hiç kaydı bulunmayan popüler modeller (ör. Nissan Qashqai) `backend/data/ek_katalog.json` üzerinden kataloğa eklenir; bu modeller `kayit_sayisi: 0` ve `dusuk_veri: true` ile aynı şekilde yıldızlanır. Katalogda bulunmayan marka/model için `POST /predict` **422** döner; sessizce varsayılan bir araca yuvarlanmaz.
-
----
-
-## Kurulum ve Çalıştırma Adımları
+## Kurulum ve Çalıştırma
 
 ### Gereksinimler
 
-- Python 3.11 veya üzeri
-- Node.js 18 veya üzeri
-- Model artefaktları: `models/lgbm_real_v2.joblib`, `models/preprocessor_real_v2.joblib`, `models/interval_calibrator_v2.joblib` (depoya eklenmez; eğitimle üretilir)
+- Python **3.11+** (geliştirme ortamı 3.12)
+- Node.js **18+**
+- Model artefaktları: `models/lgbm_real_v2.joblib`, `models/preprocessor_real_v2.joblib`,
+  `models/interval_calibrator_v2.joblib` (depoya eklenmez; eğitimle üretilir)
 - Veri seti: `data/raw/tubitak/arac_veriseti.csv` (telif/lisans nedeniyle depoya eklenmez)
 
-### 1. Backend
+### Yol A — Windows'ta tek tıkla
+
+Proje kökündeki **`baslat.bat`** dosyasına çift tıklayın. Betik sırayla 8000 ve 5173
+portlarındaki eski süreçleri kapatır, backend'i (`uvicorn backend.main:app --reload --port
+8000`) ve frontend'i (`npm run dev`) ayrı pencerelerde başlatır, ardından tarayıcıda
+<http://localhost:5173> adresini açar. Sanal ortam ve `npm install` bir kez elle yapılmalıdır
+(aşağıdaki adımlar).
+
+### Yol B — Manuel
+
+**1) Backend**
 
 ```bash
-# Sanal ortam
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -302,8 +393,8 @@ pip install -r requirements.txt
 Model artefaktları yoksa gerçek veri seti üzerinde yeniden üretin:
 
 ```bash
-python -m ml.train_real    # v1 modeli: lgbm_real_v1.joblib
-python -m ml.tune_real     # v2 modeli (14 adaylı arama): lgbm_real_v2.joblib
+python -m ml.train_real    # v1 modeli
+python -m ml.tune_real     # v2 modeli (14 adaylı arama)
 python -m ml.calibrate     # konformal aralık kalibrasyonu
 ```
 
@@ -316,9 +407,11 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 - API dokümantasyonu: <http://localhost:8000/docs>
 - Sağlık kontrolü: <http://localhost:8000/health>
 
-> `numpy` sürümü `1.26.4` olarak sabitlenmiştir; `shap==0.46.0` ile uyumlu tek sürümdür.
+> `numpy` sürümü **1.26.4** olarak sabitlenmiştir; `shap==0.46.0` ile uyumlu tek sürümdür.
+> `pip install shap` numpy'yi 2.x'e yükseltip bu kilidi bozar — yükseltme sonrası
+> `pip install "numpy==1.26.4" "shap==0.46.0"` komutunu tekrar çalıştırın.
 
-### 2. Frontend
+**2) Frontend**
 
 ```bash
 cd frontend
@@ -328,25 +421,22 @@ npm run dev
 
 Arayüz: <http://localhost:5173>
 
-Vite geliştirme sunucusu `/api` ile başlayan istekleri `http://localhost:8000` adresine yönlendirir (`/api` öneki kaldırılarak). Yüklenen ilan fotoğrafları için `/uploads` yolu da aynı adrese proxy'lenir. Üretim derlemesi için:
+Vite geliştirme sunucusu `/api` ile başlayan istekleri `http://localhost:8000` adresine
+yönlendirir (`/api` öneki kaldırılarak); yüklenen ilan fotoğrafları için `/uploads` yolu da aynı
+adrese proxy'lenir. En geliştirme sırasında tarayıcıda CORS ayarı gerekmez.
+
+Üretim derlemesi:
 
 ```bash
 npm run build      # tsc -b && vite build
+npm run preview    # derlemeyi yerel olarak sunar
 ```
-
-### 3. Testler
-
-```bash
-python -m pytest tests/ -q
-```
-
-Test paketi; katalog hiyerarşisini, düşük veri işaretlemesini, 2026 tarife dosyasının bütünlüğünü, noter/MTV/sigorta hesaplarını resmî referans tutarlarla karşılaştırmayı, bilinmeyen araç için 422 davranışını, API uç noktalarını, üyelik akışını, fotoğraf yükleme doğrulamalarını (boyut/uzantı/adet), çok fotoğraflı ilan oluşturmayı, serbest başlık/açıklama kalıcılığını ve ilan listeleme/silme yetkilerini kapsar. `tests/test_phase25_privacy.py` ayrıca satıcı maskelemesini (e-posta/tam soyad sızıntısı yok), telefon normalizasyonunu, `PATCH /auth/me` davranışını ve telefon iletişim izninin ilan yanıtlarına etkisini doğrular.
 
 ### Ortam Değişkenleri (isteğe bağlı)
 
-Google ile giriş **iki** ortam değişkeni ister: biri arka uçta `id_token`
-doğrulaması, diğeri arayüzde Google Identity Services düğmesi için. İkisinde de
-**aynı** OAuth istemci kimliği kullanılır.
+Google ile giriş **iki** ortam değişkeni ister: biri arka uçta `id_token` doğrulaması, diğeri
+arayüzde Google Identity Services düğmesi için. İkisinde de **aynı** OAuth istemci kimliği
+kullanılır.
 
 **Proje kökünde `.env`** (arka uç):
 
@@ -363,17 +453,69 @@ GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
 **`frontend/.env`** (arayüz):
 
 ```ini
-# "Google ile Giriş Yap" düğmesi. Tanımsızsa düğme hiç gösterilmez ve
-# yalnızca e-posta/şifre girişi kalır; uygulama çalışmaya devam eder.
+# "Google ile Giriş Yap" düğmesi. Tanımsızsa düğme gizlenir ve yalnızca
+# e-posta/şifre girişi kalır; uygulama çalışmaya devam eder.
 VITE_GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
 ```
 
-Her iki dosya da `.gitignore` kapsamındadır (`.env`, `.env.*`) ve depoya
-eklenmez. Google Cloud Console'da **Yetkili JavaScript kaynakları** listesine
-`http://localhost:5173` (geliştirme) eklenmelidir.
+Her iki dosya da `.gitignore` kapsamındadır (`.env`, `.env.*`) ve depoya eklenmez. Google Cloud
+Console'da **Yetkili JavaScript kaynakları** listesine `http://localhost:5173` eklenmelidir.
 
 ---
 
-## Yasal Bilgilendirme
+## Testler ve Doğrulama
 
-Araç Değer tarafından üretilen değerleme sonuçları istatistiksel model çıktısıdır; resmî ekspertiz raporu veya alım–satım teklifi niteliği taşımaz. Vergi, harç ve sigorta tutarları 2026 yılı resmî tarifelerine göre hesaplanır ve yasal düzenlemelerle değişebilir. Kesin tutarlar için ilgili kurumlara (noterlik, vergi dairesi, sigorta şirketi) başvurulmalıdır.
+```bash
+python -m pytest tests/ -q      # 135 test
+cd frontend && npx tsc -b --noEmit && npm run build
+```
+
+| Test dosyası | Kapsam |
+|---|---|
+| `test_phase1_catalog_expenses.py` (34) | Katalog hiyerarşisi, düşük veri işareti, 2026 tarife bütünlüğü, noter/MTV/sigorta tutarlarının resmî referanslarla karşılaştırılması |
+| `test_phase23.py` (12) | SHAP katkılarının toplanabilirliği, konformal aralık genişliği ve kapsaması |
+| `test_phase3_api.py` (52) | Tüm API uç noktaları, kimlik doğrulama, ilan CRUD ve yetki sınırları |
+| `test_phase2_membership.py` (18) | Üyelik akışı, fotoğraf doğrulama (boyut/tür/adet), çok fotoğraflı ilan |
+| `test_phase25_privacy.py` (19) | Satıcı maskelemesi (e-posta/tam soyad sızıntısı yok), telefon normalizasyonu ve izin davranışı |
+
+Tarayıcı doğrulaması Playwright ile yapılmıştır: 1440 px ve 390 px genişliklerde, aydınlık ve
+gece modunda konsol hatası yok, yatay taşma yok, WCAG kontrast eşiğinin altında metin yok.
+
+---
+
+## Geliştirme Geçmişi
+
+| Aşama | Kapsam |
+|---|---|
+| **Faz 1** | Proje iskeleti, sızıntısız ön işleme pipeline'ı, sentetik veri üreteci, Ridge / LightGBM / XGBoost karşılaştırması, ilk README |
+| **Faz 2.1** | TÜBİTAK 2209-A gerçek veri seti entegrasyonu ve keşifsel veri analizi (`reports/`) |
+| **Faz 2.2** | Gerçek veri adaptörü (Türkçe sütun → proje şeması), iş kuralları, LightGBM v1 modeli |
+| **Faz 2.3** | SHAP açıklaması, konformal güven aralığı, 14 adaylı hiperparametre araması → v2 modeli |
+| **Faz 3** | FastAPI servisi, SQLite katmanı, kimlik doğrulama, ilan yönetimi |
+| **Faz 4 – 4.2** | React + TypeScript arayüzü; çok sayfalı platform düzeni, Inter tipografisi, kurumsal palet |
+| **Faz 5 – 5.1** | Arayüz sadeleştirmesi ve kullanıcı dili; navigasyon ayrımı, SHAP kartının iki gruba ayrılması, favicon |
+| **Faz 1 (kurumsal)** | 3 adımlı değerleme akışı, 2026 gider/vergi modülü |
+| **Faz 2 (üyelik)** | Üyelik sistemi, gerçek fotoğraflı ilan yayınlama ve ilanlar vitrini |
+| **Faz 2.5** | Tam sayfa ilan detayı, satıcı gizliliği, telefon iletişim izni, Google ile giriş |
+| **Faz 2.6** | Ana sayfa hero rozeti kaldırıldı, sayfa zemini kurumsal grisine çekildi |
+| **Faz 2.7** | Kurumsal gri zemin, `simple-icons` marka vitrini, yeşil–lacivert fiyat baremi |
+| **Faz 2.8** | Sade ana sayfa bandı, geçirgen gece modu altyapısı (`data-theme` + `ThemeProvider`) |
+| **Faz 2.9** | Kaydırmalı Ay/Güneş tema anahtarı, `logo-dark.png`, mobil üst çubuk taşması düzeltmesi |
+
+Sıradaki aşama: **Faz 6** — Docker ile paketleme, dağıtım ve tez dokümantasyonu.
+
+---
+
+## Etik ve Yasal Bilgilendirme
+
+- **KVKK:** Veri setinde ve uygulamada araç sahiplerinin adı, telefonu, plakası veya şasi
+  numarası gibi kişisel veriler tutulmaz; yalnızca aracın teknik özellikleri ve fiyat bilgisi
+  anonim olarak işlenir. Platforma eklenen ilanlarda satıcının e-postası ve tam soyadı hiçbir
+  koşulda gösterilmez.
+- Araç Değer tarafından üretilen değerleme sonuçları **istatistiksel model çıktısıdır**; resmî
+  ekspertiz raporu veya alım–satım teklifi niteliği taşımaz.
+- Vergi, harç ve sigorta tutarları 2026 yılı resmî tarifelerine göre hesaplanır ve yasal
+  düzenlemelerle değişebilir. Kesin tutarlar için ilgili kurumlara (noterlik, vergi dairesi,
+  sigorta şirketi) başvurulmalıdır.
+- Proje **SKA 8.2** (teknolojik yenilikle verimlilik artışı) ve **SKA 9.5** (bilimsel
+  araştırma ve teknolojik yetkinliğin geliştirilmesi) alt hedefleriyle ilişkilidir.
