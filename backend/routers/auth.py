@@ -13,6 +13,7 @@ from backend.dependencies import CurrentUser, DbSession
 from backend.schemas import (
     GoogleLoginRequest,
     LoginRequest,
+    ProfileUpdateRequest,
     RegisterRequest,
     TokenResponse,
     UserOut,
@@ -30,6 +31,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _user_out(user: User) -> UserOut:
+    """Kullanıcıyı, telefon uyarısı bayrağıyla birlikte şemaya çevirir.
+
+    ``needs_phone`` yalnızca Google ile gelen ve numarası olmayan kullanıcıyı
+    işaretler: bu kişiler ilan vermeden önce numaralarını eklemeye yönlendirilir.
+    E-posta/şifre kaydında numara alanı formda zaten sorulur.
+    """
+    out = UserOut.model_validate(user)
+    out.needs_phone = bool(user.google_sub and not user.phone)
+    return out
+
+
 def _token_response(user: User) -> TokenResponse:
     """Kullanıcı için JWT üretip standart yanıt paketini kurar."""
     settings = get_settings()
@@ -37,7 +50,7 @@ def _token_response(user: User) -> TokenResponse:
     return TokenResponse(
         access_token=token,
         expires_in=settings.jwt_expires_minutes * 60,
-        user=UserOut.model_validate(user),
+        user=_user_out(user),
     )
 
 
@@ -65,6 +78,10 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
         email=email,
         full_name=payload.full_name,
         password_hash=hash_password(payload.password),
+        phone=payload.phone,
+        # İzin yalnızca numara kayıtlıysa anlamlıdır; numara yoksa bayrak
+        # açık kalsa bile ilan yanıtlarında numara üretilmez.
+        allow_phone_contact=bool(payload.allow_phone_contact and payload.phone),
     )
     db.add(user)
     db.commit()
@@ -159,4 +176,44 @@ def google_login(payload: GoogleLoginRequest, db: DbSession) -> TokenResponse:
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> UserOut:
     """Giriş yapmış kullanıcının profilini döndürür."""
-    return UserOut.model_validate(user)
+    return _user_out(user)
+
+
+@router.patch("/me", response_model=UserOut, summary="Profilimi güncelle")
+def update_me(payload: ProfileUpdateRequest, db: DbSession, user: CurrentUser) -> UserOut:
+    """Ad soyad, telefon numarası ve telefon iletişim iznini günceller.
+
+    Kurallar:
+        * Yalnızca verilen alanlar değişir (``exclude_unset``).
+        * ``phone`` gönderilip ``null``/boş metin verilirse numara silinir ve
+          izin de kapatılır — numarası olmayan bir "izin" anlamsızdır.
+        * İzin verilmek isteniyor ama numara yoksa **422**: kullanıcı izin
+          verdiğini sanıp numarasını eklemeyi unutmamalı.
+    """
+    changes = payload.model_dump(exclude_unset=True)
+
+    if "phone" in changes:
+        user.phone = changes["phone"]
+        if user.phone is None:
+            # Numarasız izin tutarsız olurdu; birlikte kapatılır.
+            user.allow_phone_contact = False
+
+    if "full_name" in changes:
+        user.full_name = changes["full_name"]
+
+    if "allow_phone_contact" in changes and changes["allow_phone_contact"] is not None:
+        requested = bool(changes["allow_phone_contact"])
+        if requested and not user.phone:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "Telefon iletişim izni için önce kayıtlı bir telefon numarası "
+                    "gerekiyor. Numarayı ekleyip izni birlikte gönderin."
+                ),
+            )
+        user.allow_phone_contact = requested
+
+    db.commit()
+    db.refresh(user)
+    logger.info("Profil güncellendi: id=%s", user.id)
+    return _user_out(user)

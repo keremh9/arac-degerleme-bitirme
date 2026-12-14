@@ -21,6 +21,7 @@ import type {
   MarketTrends,
   PredictionResponse,
   PredictBody,
+  ProfileUpdateBody,
   RegisterBody,
   SavedListing,
   TokenResponse,
@@ -235,7 +236,14 @@ export const authApi = {
   login: (body: LoginBody) =>
     request<TokenResponse>('/auth/login', { method: 'POST', body }),
 
+  google: (idToken: string) =>
+    request<TokenResponse>('/auth/google', { method: 'POST', body: { id_token: idToken } }),
+
   me: (signal?: AbortSignal) => request<User>('/auth/me', { signal }),
+
+  /** Ad soyad, telefon ve telefon iletişim izni güncellemesi. */
+  updateProfile: (body: ProfileUpdateBody) =>
+    request<User>('/auth/me', { method: 'PATCH', body }),
 }
 
 // --- İlanlar ---------------------------------------------------------------

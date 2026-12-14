@@ -2,6 +2,10 @@
 //
 // Faz 1'de ölü çapalar (#hakkimizda, #metodoloji, #sss) kaldırıldı. Buradaki
 // her bağ bir sayfaya gider veya gerçek bir dosyayı işaret eder.
+//
+// Telif satırının solundaki küçük amblem, `public/favicon.svg`teki kurumsal
+// işaretin (lacivert zemin + kehribar şerit) 18×18 kullanımıdır: aynı dosya
+// hem sekme simgesi hem marka işareti olarak tek kaynaktan gelir.
 
 export interface FooterProps {
   onNavigate: (step: 'anasayfa' | 'secim') => void
@@ -47,7 +51,17 @@ export function Footer({ onNavigate }: FooterProps) {
       </div>
 
       <div className="shell footer-legal">
-        <p>© 2026 Araç Değer — Mehmet Kerem Hakan</p>
+        <p className="footer-copyright">
+          <img
+            className="footer-mark"
+            src="/favicon.svg"
+            width={18}
+            height={18}
+            alt=""
+            aria-hidden="true"
+          />
+          <span>© 2026 Araç Değer — Mehmet Kerem Hakan</span>
+        </p>
         <p>Yatırım veya resmî ekspertiz tavsiyesi değildir.</p>
       </div>
     </footer>

@@ -6,11 +6,14 @@
 //   secim    → Marka → Model → Yıl → Paket kolonları
 //   kmy      → Kilometre ve ağır hasar
 //   rapor    → Sonuç ve analiz raporu
-//   ilanlar  → İlanlar vitrini (herkese açık; "İlanlarım" modu giriş ister)
-//   ilan-ver → İlan oluşturma (giriş zorunlu)
+//   ilanlar       → İlanlar vitrini (herkese açık; "İlanlarım" modu giriş ister)
+//   ilan-ver      → İlan oluşturma (giriş zorunlu)
+//   ilan-detay    → Tek ilanın tam sayfası (#/ilan/<id>)
+//   kaydedilenler → Kaydedilen ilanlar (giriş zorunlu)
 //
 // Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor, #/ilanlar,
-// #/ilan-ver). Böylece tarayıcı geri/ileri tuşları sorunsuz çalışır.
+// #/ilan-ver, #/ilan/<id>, #/kaydedilenler). Böylece tarayıcı geri/ileri
+// tuşları sorunsuz çalışır ve ilan detayının adresi paylaşılabilir.
 //
 // Üst çubuktaki logo ile ana sayfadaki "Aracını Değerle" düğmesi iki farklı
 // yere gider; ikisi de seçim hafızasını EMPTY_FLOW'a sıfırlar (bkz. aşağıda).
@@ -27,11 +30,23 @@ import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { HomePage } from './components/HomePage'
 import { KmDamagePage } from './components/KmDamagePage'
+import { ListingDetailPage } from './components/ListingDetailPage'
 import { ListingsPage } from './components/ListingsPage'
+import { PhoneNotice } from './components/PhoneNotice'
+import { ProfileModal } from './components/ProfileModal'
 import { ReportPage } from './components/ReportPage'
+import { SavedListingsPage } from './components/SavedListingsPage'
 import { SelectPage } from './components/SelectPage'
 import type { CatalogSpecs } from './api/types'
-import { EMPTY_FLOW, hashForStep, hasVehicle, stepFromHash, toPrefill } from './lib/flow'
+import {
+  EMPTY_FLOW,
+  hashForListing,
+  hashForStep,
+  hasVehicle,
+  listingIdFromHash,
+  stepFromHash,
+  toPrefill,
+} from './lib/flow'
 import type { FlowState, PrefillVehicle, Step } from './lib/flow'
 import { useSession } from './state/session'
 
@@ -42,6 +57,7 @@ export function App() {
   const [flow, setFlow] = useState<FlowState>(() => ({
     ...EMPTY_FLOW,
     step: stepFromHash(window.location.hash),
+    ilanId: listingIdFromHash(window.location.hash),
   }))
 
   // Rapor hesaplama durumu (Sayfa 3 → 4 geçişinde).
@@ -52,6 +68,8 @@ export function App() {
   // `null` kapalı. `forListing` true ise ilan verme amacıyla açıldı ve
   // pencerede uyarı kutusu gösterilir.
   const [authModal, setAuthModal] = useState<{ forListing: boolean } | null>(null)
+  // "Bilgilerimi Düzenle" penceresi (üst çubuktaki kullanıcı menüsünden).
+  const [profileOpen, setProfileOpen] = useState(false)
 
   // --- İlan verme --------------------------------------------------------
   // `prefill`: rapor sayfasından gelindiyse hazır araç; sıfırdan gelindiyse null.
@@ -64,7 +82,11 @@ export function App() {
   // Adres çubuğundaki değişiklikleri (geri/ileri tuşu) izler.
   useEffect(() => {
     const onHashChange = () => {
-      setFlow((current) => ({ ...current, step: stepFromHash(window.location.hash) }))
+      setFlow((current) => ({
+        ...current,
+        step: stepFromHash(window.location.hash),
+        ilanId: listingIdFromHash(window.location.hash),
+      }))
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -79,6 +101,26 @@ export function App() {
     }
     setFlow((current) => ({ ...current, ...extra, step }))
   }, [])
+
+  /**
+   * Tam sayfa ilan detayına gider (#/ilan/<id>).
+   *
+   * Detay kendi rotasını taşır: adres paylaşılabilir, geri tuşu vitrine
+   * döner ve sayfa yenilendiğinde aynı ilan açılır.
+   */
+  const openListing = useCallback(
+    (listingId: number) => {
+      const target = hashForListing(listingId)
+      if (window.location.hash !== target) {
+        window.location.hash = target
+      }
+      setFlow((current) => ({ ...current, step: 'ilan-detay', ilanId: listingId }))
+    },
+    [],
+  )
+
+  /** İlan detayından vitrine dönüş. */
+  const backToListings = useCallback(() => goTo('ilanlar'), [goTo])
 
   // Sayfa değişince yukarı dön.
   useEffect(() => {
@@ -305,6 +347,18 @@ export function App() {
     goTo('ilanlar')
   }, [goTo, user])
 
+  /** Üst çubuk menüsü: "Kaydettiklerim". Giriş yoksa üyelik penceresi açılır. */
+  const openSaved = useCallback(() => {
+    if (!user) {
+      setAuthModal({ forListing: false })
+      return
+    }
+    goTo('kaydedilenler')
+  }, [goTo, user])
+
+  /** Üst çubuk menüsü: "Bilgilerimi Düzenle". */
+  const openProfile = useCallback(() => setProfileOpen(true), [])
+
   const toggleMine = useCallback(() => {
     setMineOnly((current) => !current)
   }, [])
@@ -312,8 +366,9 @@ export function App() {
   const handleLogout = useCallback(() => {
     logout()
     setMineOnly(false)
+    setProfileOpen(false)
     // Giriş gerektiren sayfadaysa vitrine dön.
-    if (flow.step === 'ilan-ver') goTo('ilanlar')
+    if (flow.step === 'ilan-ver' || flow.step === 'kaydedilenler') goTo('ilanlar')
   }, [flow.step, goTo, logout])
 
   // İlan verme sayfası giriş gerektirir: oturum yoksa pencereyi aç.
@@ -370,13 +425,38 @@ export function App() {
             mineOnly={mineOnly}
             onToggleMine={toggleMine}
             refreshKey={listingsVersion}
+            onOpenListing={openListing}
           />
+        )
+      case 'ilan-detay':
+        return flow.ilanId !== null ? (
+          <ListingDetailPage
+            listingId={flow.ilanId}
+            userId={user?.id ?? null}
+            onBack={backToListings}
+            onRequireAuth={() => setAuthModal({ forListing: false })}
+          />
+        ) : (
+          <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
+            <p className="card-note">İlan bulunamadı.</p>
+          </div>
+        )
+      case 'kaydedilenler':
+        return user ? (
+          <SavedListingsPage
+            userId={user.id}
+            onOpenListing={openListing}
+            onBrowseListings={() => goTo('ilanlar')}
+          />
+        ) : (
+          <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
+            <p className="card-note">Kaydettiklerinizi görmek için üye girişi yapmanız gerekmektedir.</p>
+          </div>
         )
       case 'ilan-ver':
         return user ? (
           <CreateListingPage
             prefill={prefill}
-            userEmail={user.email}
             onPublished={onPublished}
             onCancel={() => goTo('ilanlar')}
           />
@@ -417,6 +497,8 @@ export function App() {
     toggleMine,
     user,
     backToSelection,
+    backToListings,
+    openListing,
   ])
 
   return (
@@ -429,9 +511,17 @@ export function App() {
         onCreateListing={createFromHeader}
         onOpenAuth={() => setAuthModal({ forListing: false })}
         onOpenMyListings={openMyListings}
+        onOpenSaved={openSaved}
+        onOpenProfile={openProfile}
         onLogout={handleLogout}
       />
-      <main className="main">{page}</main>
+      <main className="main">
+        {/* Telefon eksikse yönlendirici uyarı (Google girişi sonrası vb.). */}
+        <div className="shell">
+          <PhoneNotice user={user} />
+        </div>
+        {page}
+      </main>
       <Footer
         onNavigate={(step) => {
           if (step === 'secim') navigateStep('secim')
@@ -445,6 +535,10 @@ export function App() {
           onClose={() => setAuthModal(null)}
           onSuccess={onAuthSuccess}
         />
+      ) : null}
+
+      {profileOpen && user ? (
+        <ProfileModal onClose={() => setProfileOpen(false)} />
       ) : null}
     </div>
   )

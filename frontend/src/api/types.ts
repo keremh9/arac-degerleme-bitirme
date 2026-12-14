@@ -240,8 +240,23 @@ export interface User {
   id: number
   email: string
   full_name: string | null
+  /** Sunucudan okunabilir biçimde gelir (örn. "0532 123 45 67"). */
+  phone: string | null
+  allow_phone_contact: boolean
+  /**
+   * Google ile giriş yapmış ve telefonu olmayan kullanıcı. Arayüz bu kişiye
+   * numarasını eklemesi için yönlendirici bir uyarı gösterir.
+   */
+  needs_phone: boolean
   is_active: boolean
   created_at: string
+}
+
+/** `PATCH /auth/me` gövdesi: yalnızca gönderilen alanlar değişir. */
+export interface ProfileUpdateBody {
+  full_name?: string | null
+  phone?: string | null
+  allow_phone_contact?: boolean
 }
 
 export interface TokenResponse {
@@ -255,6 +270,8 @@ export interface RegisterBody {
   email: string
   password: string
   full_name?: string | null
+  phone?: string | null
+  allow_phone_contact?: boolean
 }
 
 export interface LoginBody {
@@ -302,7 +319,13 @@ export interface Listing {
 
 export interface ListingWithMeta extends Listing {
   is_saved: boolean
-  owner_email: string | null
+  /**
+   * Maskelenmiş satıcı adı ("Kerem H."). E-posta ve tam soyad sunucudan
+   * hiç gönderilmez; arayüzde de gösterilmez.
+   */
+  owner_display_name: string
+  /** Yalnızca satıcı telefonla iletişime izin verdiyse dolu. */
+  owner_phone: string | null
 }
 
 export interface ListingComparison {

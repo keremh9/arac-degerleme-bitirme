@@ -35,6 +35,7 @@ from backend.schemas import (
 )
 from backend.services import uploads
 from backend.services.expenses import gider_ozeti
+from backend.services.privacy import mask_name, phone_display
 from backend.services.market import get_market_service
 from backend.services.valuation import get_valuation_service
 
@@ -111,21 +112,43 @@ def _saved_ids(db, user: User | None, listing_ids: list[int]) -> set[int]:
     return set(rows)
 
 
-def _to_meta(listing: Listing, saved: set[int], owner_emails: dict[int, str]) -> ListingWithMeta:
+def _to_meta(listing: Listing, saved: set[int], owners: dict[int, tuple[str, str | None]]) -> ListingWithMeta:
     """ORM ilanını kullanıcıya özel meta ile şemaya çevirir."""
     meta = ListingWithMeta.model_validate(listing)
     meta.is_saved = listing.id in saved
-    meta.owner_email = owner_emails.get(listing.owner_id)
+
+    # Satıcı bilgisi: maskeleme burada, tek yerde uygulanır. ``owners``
+    # sözlüğü zaten gizlilik kurallarından geçmiş (maskelenmiş ad + yalnızca
+    # izin verilmişse telefon) değerleri taşır.
+    display_name, phone = owners.get(listing.owner_id, ("Satıcı", None))
+    meta.owner_display_name = display_name
+    meta.owner_phone = phone
     return meta
 
 
-def _owner_emails(db, listings: list[Listing]) -> dict[int, str]:
-    """İlan sahiplerinin e-postalarını tek sorguda toplar."""
+def _owner_meta(db, listings: list[Listing]) -> dict[int, tuple[str, str | None]]:
+    """İlan sahiplerinin görünür bilgilerini tek sorguda toplar.
+
+    Dönen sözlük gizlilik sözleşmesini taşır: ad **maskelenmiş**, telefon ise
+    yalnızca ``allow_phone_contact`` açıksa ve numara kayıtlıysa doludur.
+    """
     owner_ids = {listing.owner_id for listing in listings}
     if not owner_ids:
         return {}
-    rows = db.execute(select(User.id, User.email).where(User.id.in_(owner_ids))).all()
-    return {user_id: email for user_id, email in rows}
+
+    rows = db.execute(
+        select(User.id, User.full_name, User.phone, User.allow_phone_contact).where(
+            User.id.in_(owner_ids)
+        )
+    ).all()
+
+    return {
+        user_id: (
+            mask_name(full_name),
+            phone_display(phone) if allow_phone and phone else None,
+        )
+        for user_id, full_name, phone, allow_phone in rows
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -219,8 +242,8 @@ def list_listings(
 
     listings = list(db.scalars(statement).all())
     saved = _saved_ids(db, user, [listing.id for listing in listings])
-    emails = _owner_emails(db, listings)
-    return [_to_meta(listing, saved, emails) for listing in listings]
+    owners = _owner_meta(db, listings)
+    return [_to_meta(listing, saved, owners) for listing in listings]
 
 
 @router.get("/listings/{listing_id}", response_model=ListingDetailOut, summary="İlan detayı")
@@ -256,7 +279,7 @@ def get_listing(listing_id: int, db: DbSession, user: OptionalUser) -> ListingDe
     }
 
     saved = _saved_ids(db, user, [listing.id])
-    emails = _owner_emails(db, [listing])
+    owners = _owner_meta(db, [listing])
 
     # 2026 devir/MTV gider özeti: vitrin detayında alıcıya toplam maliyeti
     # gösterir. Hesaplanamazsa detay yine açılır; alan boş kalır.
@@ -273,7 +296,7 @@ def get_listing(listing_id: int, db: DbSession, user: OptionalUser) -> ListingDe
         logger.exception("İlan detayında gider özeti hesaplanamadı: id=%s", listing.id)
         expenses = None
 
-    base = _to_meta(listing, saved, emails)
+    base = _to_meta(listing, saved, owners)
     return ListingDetailOut(
         **base.model_dump(),
         comparison=comparison,
@@ -414,7 +437,7 @@ def create_listing(
     db.refresh(listing)
 
     logger.info("İlan oluşturuldu: id=%s sahip=%s fırsat=%s", listing.id, user.id, is_deal)
-    return _to_meta(listing, set(), {user.id: user.email})
+    return _to_meta(listing, set(), _owner_meta(db, [listing]))
 
 
 @router.patch("/listings/{listing_id}", response_model=ListingWithMeta, summary="İlanı güncelle")
@@ -492,7 +515,7 @@ def update_listing(
         uploads.delete_photos(removed_photos)
 
     saved = _saved_ids(db, user, [listing.id])
-    return _to_meta(listing, saved, {user.id: user.email})
+    return _to_meta(listing, saved, _owner_meta(db, [listing]))
 
 
 @router.delete("/listings/{listing_id}", status_code=status.HTTP_204_NO_CONTENT, summary="İlanı sil")

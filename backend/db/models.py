@@ -57,6 +57,16 @@ class User(Base):
     # Google girişi: Google'ın kararlı kullanıcı kimliği (``sub``).
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
 
+    # --- İletişim (Faz 2.5) ----------------------------------------------
+    # Telefon numarası opsiyoneldir: Google ile giriş yapan kullanıcıda boş
+    # gelir ve profilinden eklenebilir. ``allow_phone_contact`` kullanıcının
+    # **açık rızasıdır**: varsayılan ``False`` olduğu için hiçbir numara
+    # kullanıcı onaylamadan ilanlarda gösterilmez.
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    allow_phone_contact: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 

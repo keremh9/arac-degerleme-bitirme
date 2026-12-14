@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from backend.services.privacy import clean_phone, phone_display
+
 
 # ---------------------------------------------------------------------------
 # Araç girdisi
@@ -159,6 +161,39 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=200)
+    # Faz 2.5: telefon opsiyoneldir; izin kutusu işaretlenmezse numara
+    # saklanır ama ilanlarda **hiçbir zaman** gösterilmez.
+    phone: str | None = Field(default=None, max_length=30)
+    allow_phone_contact: bool = False
+
+    @field_validator("phone")
+    @classmethod
+    def _clean_phone(cls, value: str | None) -> str | None:
+        """Telefonu standart biçime getirir; geçersizse açık hata verir."""
+        return clean_phone(value)
+
+
+class ProfileUpdateRequest(BaseModel):
+    """``PATCH /auth/me``: ad soyad, telefon ve telefon iletişim izni."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=30)
+    allow_phone_contact: bool | None = None
+
+    @field_validator("phone")
+    @classmethod
+    def _clean_phone(cls, value: str | None) -> str | None:
+        return clean_phone(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
 
 
 class LoginRequest(BaseModel):
@@ -175,13 +210,30 @@ class GoogleLoginRequest(BaseModel):
 
 
 class UserOut(BaseModel):
+    """Giriş yapan kullanıcının **kendi** profili.
+
+    Telefon bilgisi yalnızca burada tam olarak döner: kullanıcı kendi
+    numarasını görür. İlan yanıtlarında numara, satıcı izin verdiyse ve
+    yalnızca okunabilir biçimde (``phone_display``) yer alır.
+    """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     email: str
     full_name: str | None
+    phone: str | None = None
+    allow_phone_contact: bool = False
+    # Google ile giriş yapmış ve henüz telefon eklememiş kullanıcı için
+    # arayüzde yönlendirici bir uyarı gösterilir (bkz. ``auth._user_out``).
+    needs_phone: bool = False
     is_active: bool
     created_at: datetime
+
+    @field_validator("phone", mode="after")
+    @classmethod
+    def _format_phone(cls, value: str | None) -> str | None:
+        return phone_display(value)
 
 
 class TokenResponse(BaseModel):
@@ -326,10 +378,18 @@ class ListingOut(BaseModel):
 
 
 class ListingWithMeta(ListingOut):
-    """İlan + kullanıcıya özel meta (favori durumu)."""
+    """İlan + kullanıcıya özel meta.
+
+    **Gizlilik:** ``owner_email`` alanı Faz 2.5'te kaldırıldı — vitrinde ve
+    detayda satıcının e-posta adresi hiçbir koşulda gösterilmez. Yerine
+    yalnızca maskelenmiş ad (``owner_display_name``) ve satıcı açıkça izin
+    verdiyse telefon numarası (``owner_phone``) döner.
+    """
 
     is_saved: bool = False
-    owner_email: str | None = None
+    owner_display_name: str = "Satıcı"
+    # Satıcı ``allow_phone_contact`` vermediyse daima ``None``.
+    owner_phone: str | None = None
 
 
 class PricePreviewOut(BaseModel):

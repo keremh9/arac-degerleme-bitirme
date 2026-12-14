@@ -13,7 +13,8 @@
 //   * Araç künyesi   → katalog (serbest metin yok) veya hazır devir
 //   * Başlık         → serbest metin, araç adından öneri gelir, değiştirilebilir
 //   * Açıklama       → serbest, çok satırlı satıcı notu
-//   * İstenen fiyat  → yazarken canlı Fiyat Koçu
+//   * İstenen fiyat  → yalnızca rakam; yazarken `1.300.000` biçiminde
+//                      noktalanır ve canlı Fiyat Koçu çalışır
 //   * Şehir          → il seçimi
 //   * Fotoğraflar    → 1–5 gerçek dosya, önizleme, kapak seçimi
 //
@@ -27,19 +28,24 @@ import { ApiError, listingsApi, valuationApi } from '../api/client'
 import type { PredictionResponse } from '../api/types'
 import type { PrefillVehicle } from '../lib/flow'
 import { teknikNumber, teknikText } from '../lib/flow'
-import { formatKm, formatPrice } from '../lib/format'
+import {
+  digitsOnly,
+  formatKm,
+  formatPrice,
+  formatPriceInput,
+  priceInputToNumber,
+} from '../lib/format'
 import { CITIES } from '../lib/cities'
 import { PhotoUploader, MAX_PHOTOS } from './PhotoUploader'
 import type { PhotoItem } from './PhotoUploader'
 import { EMPTY_VEHICLE, VehiclePicker } from './VehiclePicker'
 import type { PickedVehicle } from './VehiclePicker'
-import { PriceCoachHint, parsePrice } from './PriceCoachHint'
+import { PriceCoachHint } from './PriceCoachHint'
 import { SkeletonBlock } from './ui'
 
 export interface CreateListingPageProps {
   /** Rapor sayfasından gelen hazır araç (üst çubuktan gelindiyse null). */
   prefill: PrefillVehicle | null
-  userEmail: string | null
   /** Başarılı yayından sonra vitrine götürür. */
   onPublished: () => void
   /** "Vazgeç" */
@@ -54,12 +60,7 @@ interface Estimate {
 
 const NO_ESTIMATE: Estimate = { loading: false, error: null, data: null }
 
-export function CreateListingPage({
-  prefill,
-  userEmail,
-  onPublished,
-  onCancel,
-}: CreateListingPageProps) {
+export function CreateListingPage({ prefill, onPublished, onCancel }: CreateListingPageProps) {
   // --- Araç ---------------------------------------------------------------
   const [vehicle, setVehicle] = useState<PickedVehicle>(() =>
     prefill
@@ -170,7 +171,9 @@ export function CreateListingPage({
     setTitle(suggestedTitle)
   }, [suggestedTitle, touchedTitle])
 
-  const askPrice = parsePrice(priceText)
+  // Fiyat alanı biçimlendirilmiş metin tutar ("1.300.000"); API'ye saf sayı
+  // gider. `askPrice` bu yüzden her zaman sayı ya da null'dır.
+  const askPrice = priceInputToNumber(priceText)
   const prediction = estimate.data?.valuation ?? null
 
   // --- Künye hazır mı? ----------------------------------------------------
@@ -266,7 +269,6 @@ export function CreateListingPage({
         <p>
           Aracınızın bilgilerini katalogdan seçin, fiyatınızı yazın ve gerçek
           fotoğraflarınızı ekleyin. İlanınız İlanlar sayfasında yayımlanır.
-          {userEmail ? ` Yayınlayan hesap: ${userEmail}.` : ''}
         </p>
       </div>
 
@@ -357,16 +359,21 @@ export function CreateListingPage({
                     className="input num"
                     type="text"
                     inputMode="numeric"
-                    placeholder="Örn. 1250000"
+                    placeholder="Örn. 1.250.000"
                     value={priceText}
                     disabled={publishing}
-                    onChange={(event) => setPriceText(event.target.value)}
+                    onChange={(event) => {
+                      // Harf, sembol ve elle basılan ayırıcılar anında silinir;
+                      // kalan rakamlar binlik noktayla gösterilir.
+                      setPriceText(formatPriceInput(event.target.value))
+                    }}
                     autoComplete="off"
+                    aria-describedby="ilan-fiyat-yardim"
                   />
-                  <span className="field-help">
+                  <span className="field-help" id="ilan-fiyat-yardim">
                     {prediction
                       ? `Modelin adil piyasa değeri: ${formatPrice(prediction.prediction)}`
-                      : 'Araç seçimi tamamlandığında modelin tahmini burada görünür.'}
+                      : 'Yalnızca rakam yazabilirsiniz; binlik ayırıcı otomatik eklenir.'}
                   </span>
                 </div>
 
@@ -527,7 +534,7 @@ export function CreateListingPage({
               ) : prediction ? (
                 askPrice !== null ? (
                   <PriceCoachHint
-                    text={priceText}
+                    text={digitsOnly(priceText)}
                     lower={prediction.lower}
                     upper={prediction.upper}
                     prediction={prediction.prediction}

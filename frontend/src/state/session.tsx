@@ -11,7 +11,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 
 import { authApi } from '../api/client'
-import type { LoginBody, RegisterBody, TokenResponse, User } from '../api/types'
+import type {
+  LoginBody,
+  ProfileUpdateBody,
+  RegisterBody,
+  TokenResponse,
+  User,
+} from '../api/types'
 
 const TOKEN_KEY = 'aracdeger.token'
 
@@ -42,6 +48,10 @@ export interface SessionValue {
   loading: boolean
   login: (body: LoginBody) => Promise<User>
   register: (body: RegisterBody) => Promise<User>
+  /** Google Identity Services'ten alınan `id_token` ile giriş/üye ol. */
+  loginWithGoogle: (idToken: string) => Promise<User>
+  /** Ad soyad, telefon ve telefon iletişim izni güncellemesi. */
+  updateProfile: (body: ProfileUpdateBody) => Promise<User>
   logout: () => void
 }
 
@@ -92,14 +102,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [applyToken],
   )
 
+  const loginWithGoogle = useCallback(
+    async (idToken: string) => applyToken(await authApi.google(idToken)),
+    [applyToken],
+  )
+
+  const updateProfile = useCallback(async (body: ProfileUpdateBody) => {
+    const profile = await authApi.updateProfile(body)
+    setUser(profile)
+    return profile
+  }, [])
+
   const logout = useCallback(() => {
     setToken(null)
     setUser(null)
   }, [])
 
   const value = useMemo<SessionValue>(
-    () => ({ user, loading, login, register, logout }),
-    [user, loading, login, register, logout],
+    () => ({
+      user,
+      loading,
+      login,
+      register,
+      loginWithGoogle,
+      updateProfile,
+      logout,
+    }),
+    [user, loading, login, register, loginWithGoogle, updateProfile, logout],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
@@ -113,10 +142,21 @@ export function useSession(): SessionValue {
   return value
 }
 
-/** Kullanıcının ekranda görünecek adı: ad soyad, yoksa e-postanın başı. */
+/**
+ * Kullanıcının **kendi** ekranda göreceği ad: ad soyad, yoksa e-postanın başı.
+ *
+ * Bu yalnızca kendi hesabını gören kullanıcı içindir. İlanlarda satıcı adı
+ * her zaman sunucudan maskelenmiş gelir (`owner_display_name`), burada
+ * yeniden üretilmez.
+ */
 export function displayName(user: User | null): string {
   if (!user) return ''
   const name = user.full_name?.trim()
   if (name) return name
   return user.email.split('@')[0] ?? user.email
+}
+
+/** Üst çubuktaki kullanıcı adı: tam ad ("Kerem Hakan"). */
+export function headerName(user: User | null): string {
+  return displayName(user)
 }

@@ -81,6 +81,12 @@ def init_db() -> None:
 # korunur, varsayılanı NULL olur ve işlem birden çok kez çalıştırılabilir.
 _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "listings": [("photo_urls", "TEXT")],
+    # Faz 2.5: satıcı iletişim bilgileri. SQLite'ta boolean INTEGER'dır;
+    # varsayılan 0 yani "izin yok" — rıza açıkça verilmeden numara gösterilmez.
+    "users": [
+        ("phone", "VARCHAR(30)"),
+        ("allow_phone_contact", "BOOLEAN NOT NULL DEFAULT 0"),
+    ],
 }
 
 

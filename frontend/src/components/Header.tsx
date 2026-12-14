@@ -3,20 +3,23 @@
 //
 // Sağ tarafın düzeni (soldan sağa):
 //
-//   İlanlar        → herkese açık vitrin (#/ilanlar)
-//   İlan Ver       → kehribar vurgulu; giriş yoksa önce üye penceresi açılır
-//   Üye işlemleri  → ziyaretçi: "Giriş Yap / Üye Ol"
-//                    üye     : ad + "İlanlarım" + "Çıkış"
+//   İlanlar   → herkese açık vitrin (#/ilanlar)
+//   İlan Ver  → kehribar vurgulu; giriş yoksa önce üye penceresi açılır
+//   Hesap     → ziyaretçi: "Giriş Yap / Üye Ol"
+//               üye     : yalnızca kullanıcının adı + aşağı ok; üzerine
+//                         gelindiğinde/tıklandığında açılır menü çıkar:
+//                           İlanlarım · Kaydettiklerim · Bilgilerimi Düzenle · Çıkış Yap
 //
 // Adım izleyici yalnızca değerleme akışında (Araç Seçimi → Km & Hasar →
-// Analiz Raporu) anlamlıdır; vitrin ve ilan sayfalarında gizlenir.
+// Analiz Raporu) anlamlıdır; vitrin, ilan detayı ve ilan verme sayfalarında
+// gizlenir.
 
-import { Fragment } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import type { Step } from '../lib/flow'
 import { isFlowStep } from '../lib/flow'
 import type { User } from '../api/types'
-import { displayName } from '../state/session'
+import { headerName } from '../state/session'
 import { Logo } from './ui'
 
 export interface HeaderProps {
@@ -29,8 +32,12 @@ export interface HeaderProps {
   onCreateListing: () => void
   /** "Giriş Yap / Üye Ol" */
   onOpenAuth: () => void
-  /** "İlanlarım / Kaydettiklerim" */
+  /** Menü: "İlanlarım" */
   onOpenMyListings: () => void
+  /** Menü: "Kaydettiklerim" */
+  onOpenSaved: () => void
+  /** Menü: "Bilgilerimi Düzenle" */
+  onOpenProfile: () => void
   onLogout: () => void
 }
 
@@ -55,6 +62,8 @@ export function Header({
   onCreateListing,
   onOpenAuth,
   onOpenMyListings,
+  onOpenSaved,
+  onOpenProfile,
   onLogout,
 }: HeaderProps) {
   // Akış dışındaki sayfalarda hiçbir adım aktif değildir.
@@ -127,17 +136,13 @@ export function Header({
           <span className="header-divider" aria-hidden="true" />
 
           {user ? (
-            <div className="header-account">
-              <span className="account-name" title={user.email}>
-                {displayName(user)}
-              </span>
-              <button type="button" className="btn btn-sm btn-quiet" onClick={onOpenMyListings}>
-                İlanlarım
-              </button>
-              <button type="button" className="btn btn-sm btn-quiet" onClick={onLogout}>
-                Çıkış
-              </button>
-            </div>
+            <AccountMenu
+              user={user}
+              onOpenMyListings={onOpenMyListings}
+              onOpenSaved={onOpenSaved}
+              onOpenProfile={onOpenProfile}
+              onLogout={onLogout}
+            />
           ) : (
             <div className="header-account">
               <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
@@ -148,5 +153,164 @@ export function Header({
         </div>
       </div>
     </header>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Hesap menüsü
+// ---------------------------------------------------------------------------
+// Üst çubukta yalnızca kullanıcının adı ve aşağı ok durur. Menü hem fareyle
+// üzerine gelince hem de tıklanınca açılır:
+//
+//   * Hover: fareyle gezinmek isteyen kullanıcı için beklemesiz erişim.
+//   * Tıklama: klavye ve dokunmatik kullanıcı için kalıcı açılma. Tıklamayla
+//     açılan menü, dışarı tıklanana veya Escape'e basılana kadar açık kalır.
+//
+// Klavye davranışı: Escape kapatır, ArrowDown ilk seçeneğe, ArrowUp son
+// seçeneğe odak taşır; odak menüden çıkınca menü kapanır.
+function AccountMenu({
+  user,
+  onOpenMyListings,
+  onOpenSaved,
+  onOpenProfile,
+  onLogout,
+}: {
+  user: User
+  onOpenMyListings: () => void
+  onOpenSaved: () => void
+  onOpenProfile: () => void
+  onLogout: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  // Tıklamayla açıldıysa fare çekilince kapanmamalı.
+  const [pinned, setPinned] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const menuId = useId()
+
+  const close = useCallback(() => {
+    setOpen(false)
+    setPinned(false)
+  }, [])
+
+  // Dışarı tıklama ve Escape menüyü kapatır.
+  useEffect(() => {
+    if (!open) return
+
+    const onPointerDown = (event: MouseEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) close()
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        close()
+        buttonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open, close])
+
+  // Odak menüden tamamen çıkarsa (Tab ile) menü kapanır.
+  const onBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setOpen(false)
+      setPinned(false)
+    }
+  }, [])
+
+  const onButtonKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    setOpen(true)
+    setPinned(true)
+    // Odak, render tamamlandıktan sonra ilk/son seçeneğe taşınır.
+    window.requestAnimationFrame(() => {
+      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')
+      if (!items || items.length === 0) return
+      const target = event.key === 'ArrowDown' ? items[0] : items[items.length - 1]
+      target?.focus()
+    })
+  }, [])
+
+  /** Menü seçeneği: eylemi çalıştırır ve menüyü kapatır. */
+  const item = (label: string, action: () => void, tone?: 'danger') => (
+    <button
+      type="button"
+      role="menuitem"
+      className="account-menu-item"
+      data-tone={tone}
+      onClick={() => {
+        close()
+        action()
+      }}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <div
+      className="account-menu"
+      ref={wrapRef}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => {
+        if (!pinned) setOpen(false)
+      }}
+      onBlur={onBlur}
+    >
+      <button
+        type="button"
+        className="account-trigger"
+        ref={buttonRef}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        title={user.email}
+        onClick={() => {
+          if (open && pinned) {
+            close()
+          } else {
+            setOpen(true)
+            setPinned(true)
+          }
+        }}
+        onKeyDown={onButtonKeyDown}
+      >
+        <span className="account-name">{headerName(user)}</span>
+        <svg
+          className="account-caret"
+          width="10"
+          height="6"
+          viewBox="0 0 10 6"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M1 1l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+
+      {open ? (
+        <div className="account-menu-panel" role="menu" id={menuId} ref={menuRef}>
+          {item('İlanlarım', onOpenMyListings)}
+          {item('Kaydettiklerim', onOpenSaved)}
+          {item('Bilgilerimi Düzenle', onOpenProfile)}
+          <span className="account-menu-sep" aria-hidden="true" />
+          {item('Çıkış Yap', onLogout, 'danger')}
+        </div>
+      ) : null}
+    </div>
   )
 }

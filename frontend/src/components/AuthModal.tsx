@@ -4,6 +4,14 @@
 // "İlan Ver" veya "Bu Aracı İlan Olarak Yayınla" üzerinden açıldığında üstte
 // belirgin bir uyarı kutusu gösterilir; kullanıcı neden burada olduğunu bilir.
 //
+// Üye Ol formu (Faz 2.5): Ad Soyad, E-posta, Şifre, **Telefon Numarası** ve
+// "İlanlarımda telefon numaram üzerinden bana ulaşılmasına izin veriyorum"
+// onay kutusu. Telefon ve izin opsiyoneldir; izin verilmezse numara hiçbir
+// ilanda gösterilmez.
+//
+// Google ile giriş **yalnızca** bu pencerede bulunur: ana sayfada veya üst
+// çubukta ayrı bir Google düğmesi yoktur.
+//
 // Başarılı giriş/kayıt sonrası çağıran taraf ne yapacağını bilir (örneğin
 // ilan formuna devam etmek); pencere yalnızca `onSuccess` çağırır.
 
@@ -11,6 +19,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { useSession } from '../state/session'
+import { GoogleSignInButton } from './GoogleSignInButton'
 import { Modal } from './Modal'
 
 export type AuthMode = 'login' | 'register'
@@ -29,12 +38,14 @@ export function AuthModal({
   onClose,
   onSuccess,
 }: AuthModalProps) {
-  const { login, register } = useSession()
+  const { login, register, loginWithGoogle } = useSession()
   const [mode, setMode] = useState<AuthMode>(initialMode)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [allowPhone, setAllowPhone] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -59,6 +70,9 @@ export function AuthModal({
           email: email.trim(),
           password,
           full_name: fullName.trim() || null,
+          phone: phone.trim() || null,
+          // Numara yoksa izin gönderilmez: numarasız izin anlamsızdır.
+          allow_phone_contact: Boolean(phone.trim()) && allowPhone,
         })
       }
       onSuccess()
@@ -67,6 +81,24 @@ export function AuthModal({
         caught instanceof ApiError || caught instanceof Error
           ? caught.message
           : 'İşlem tamamlanamadı. Lütfen yeniden deneyin.',
+      )
+      setSubmitting(false)
+    }
+  }
+
+  /** Google'dan dönen `id_token` ile oturum açar. */
+  const handleGoogle = async (idToken: string) => {
+    if (submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      await loginWithGoogle(idToken)
+      onSuccess()
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Google ile giriş yapılamadı. Lütfen yeniden deneyin.',
       )
       setSubmitting(false)
     }
@@ -160,6 +192,47 @@ export function AuthModal({
           />
         </div>
 
+        {mode === 'register' ? (
+          <>
+            <div className="field">
+              <label htmlFor="auth-telefon">Telefon Numarası (opsiyonel)</label>
+              <input
+                id="auth-telefon"
+                className="input num"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="0532 123 45 67"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                maxLength={30}
+              />
+              <span className="field-help">
+                Alıcıların size ulaşabilmesi için. Bu alanı boş bırakabilirsiniz.
+              </span>
+            </div>
+
+            <label className="check-row" htmlFor="auth-telefon-izin">
+              <input
+                id="auth-telefon-izin"
+                type="checkbox"
+                checked={allowPhone}
+                disabled={!phone.trim()}
+                onChange={(event) => setAllowPhone(event.target.checked)}
+              />
+              <span>
+                İlanlarımda telefon numaram üzerinden bana ulaşılmasına izin
+                veriyorum.
+              </span>
+            </label>
+            {!phone.trim() ? (
+              <span className="field-help">
+                Telefon numarası girmeden bu izni veremezsiniz.
+              </span>
+            ) : null}
+          </>
+        ) : null}
+
         {error ? (
           <p className="form-error" role="alert">
             {error}
@@ -173,6 +246,13 @@ export function AuthModal({
               ? 'Giriş Yap'
               : 'Üye Ol'}
         </button>
+
+        {/* Google ile giriş: yalnızca bu pencerede, iki sekmede de. */}
+        <div className="auth-divider" aria-hidden="true">
+          <span>veya</span>
+        </div>
+
+        <GoogleSignInButton onCredential={handleGoogle} disabled={submitting} />
 
         <p className="auth-switch">
           {mode === 'login' ? (

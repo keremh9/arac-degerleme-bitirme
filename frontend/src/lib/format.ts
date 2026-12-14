@@ -76,3 +76,42 @@ export function formatSignedPrice(value: number | null | undefined): string {
 export function formatCount(count: number): string {
   return integerFormatter.format(count)
 }
+
+// ---------------------------------------------------------------------------
+// Para girdisi (İstenen Satış Fiyatı)
+// ---------------------------------------------------------------------------
+/**
+ * Fiyat alanına yazılan metni **saf rakama** indirger.
+ *
+ * Harf, sembol, boşluk ve kullanıcının elle bastığı noktalar/virgüller
+ * atılır; yalnızca 0–9 kalır. Sıfırla başlayan anlamsız girişler kırpılır
+ * ("007" → "7"), böylece gösterilen değer her zaman tutarlıdır.
+ */
+export function digitsOnly(text: string): string {
+  const digits = text.replace(/\D/g, '')
+  return digits.replace(/^0+(?=\d)/, '')
+}
+
+/**
+ * Rakam dizisini Türkiye binlik ayırıcısıyla biçimler: `1300000` → `1.300.000`.
+ *
+ * Bu, input'un **görünen** değeridir. API'ye `digitsOnly` çıktısı sayıya
+ * çevrilerek gönderilir; biçimlendirilmiş metin asla sayı olarak kullanılmaz.
+ */
+export function formatPriceInput(text: string): string {
+  const digits = digitsOnly(text)
+  if (!digits) return ''
+
+  // 16 hane üzeri anlamsızdır (TL olarak evrenin en pahalı arabası bile
+  // 9 hanelidir); taşmayı engellemek için sınırlanır.
+  const capped = digits.slice(0, 15)
+  return capped.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+/** Biçimlendirilmiş fiyat metninden sayısal değer: `"1.300.000"` → `1300000`. */
+export function priceInputToNumber(text: string): number | null {
+  const digits = digitsOnly(text)
+  if (!digits) return null
+  const value = Number(digits)
+  return Number.isFinite(value) && value > 0 ? value : null
+}

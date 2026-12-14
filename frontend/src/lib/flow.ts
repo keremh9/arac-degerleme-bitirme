@@ -8,6 +8,8 @@
 //   rapor    → Sonuç ve analiz raporu
 //   ilanlar  → İlanlar vitrini (herkese açık)
 //   ilan-ver → İlan oluşturma akışı (giriş zorunlu)
+//   ilan-detay → Tek ilanın tam sayfa detayı (#/ilan/<id>)
+//   kaydedilenler → Kullanıcının kaydettiği ilanlar (giriş zorunlu)
 //
 // Değerleme seçimleri uygulama durumunda tutulur, adres çubuğuna hash olarak
 // yazılır. Böylece tarayıcı geri tuşu sayfalar arasında sorunsuz çalışır ve
@@ -15,9 +17,26 @@
 
 import type { CatalogSpecs, VehicleSelection } from '../api/types'
 
-export type Step = 'anasayfa' | 'secim' | 'kmy' | 'rapor' | 'ilanlar' | 'ilan-ver'
+export type Step =
+  | 'anasayfa'
+  | 'secim'
+  | 'kmy'
+  | 'rapor'
+  | 'ilanlar'
+  | 'ilan-ver'
+  | 'ilan-detay'
+  | 'kaydedilenler'
 
-export const STEPS: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor', 'ilanlar', 'ilan-ver']
+export const STEPS: Step[] = [
+  'anasayfa',
+  'secim',
+  'kmy',
+  'rapor',
+  'ilanlar',
+  'ilan-ver',
+  'ilan-detay',
+  'kaydedilenler',
+]
 
 /** Değerleme akışının adımları (üst çubuktaki adım izleyicisi bunu kullanır). */
 export const FLOW_STEPS: Step[] = ['secim', 'kmy', 'rapor']
@@ -48,6 +67,8 @@ export interface FlowState {
   // Kilometre ve hasar
   km: number
   agirHasar: boolean
+  // Görüntülenen ilanın kimliği (yalnızca 'ilan-detay' adımında dolu).
+  ilanId: number | null
 }
 
 export const EMPTY_FLOW: FlowState = {
@@ -63,6 +84,7 @@ export const EMPTY_FLOW: FlowState = {
   veriSetindeVar: true,
   km: 100_000,
   agirHasar: false,
+  ilanId: null,
 }
 
 /** Akışta araç seçiminin tamamlanmış olup olmadığı. */
@@ -70,14 +92,33 @@ export function hasVehicle(state: FlowState): boolean {
   return Boolean(state.marka && state.model && state.yil && state.paket)
 }
 
+/**
+ * İlan detayı adresi: "#/ilan/12" → 12. Eşleşme yoksa null.
+ *
+ * Detay sayfası kendi rotasını taşır; böylece adres paylaşılabilir ve
+ * tarayıcı geri tuşu vitrine döner.
+ */
+export function listingIdFromHash(hash: string): number | null {
+  const match = /^#?\/?ilan\/(\d+)\/?$/.exec(hash.trim())
+  if (!match) return null
+  const id = Number(match[1])
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+export function hashForListing(id: number): string {
+  return `#/ilan/${id}`
+}
+
 /** Hash'ten adımı okur: "#/secim" gibi. Bilinmeyen değer anasayfa sayılır. */
 export function stepFromHash(hash: string): Step {
+  if (listingIdFromHash(hash) !== null) return 'ilan-detay'
   const clean = hash.replace(/^#\/?/, '').trim()
   return (STEPS as string[]).includes(clean) ? (clean as Step) : 'anasayfa'
 }
 
 export function hashForStep(step: Step): string {
-  return step === 'anasayfa' ? '#/' : `#/${step}`
+  if (step === 'anasayfa') return '#/'
+  return `#/${step}`
 }
 
 /** Değerleme akışı adımı mı? (üst çubuk adım izleyicisi için) */

@@ -1,4 +1,4 @@
-// İlanlar vitrini (#/ilanlar) ve ilan detay penceresi.
+// İlanlar vitrini (#/ilanlar).
 //
 // Vitrin herkese açıktır: gerçek kullanıcıların yüklediği ilanlar 3 sütunlu
 // grid'de listelenir. Hiç ilan yoksa sahte veri gösterilmez; kurumsal bir boş
@@ -8,17 +8,18 @@
 // araç künyesi, şehir, satış fiyatı, modele göre durum etiketi ve üyeler için
 // "Kaydet". İlan sahibi kendi kartında "İlanı Sil" görür.
 //
-// Detay penceresi: tüm fotoğraflar arasında gezinilen galeri, teknik künye,
-// satıcının tam açıklaması, model tahmini karşılaştırması ve 2026 devir/MTV
-// gider özeti.
+// Faz 2.5: kart tıklaması artık pencere açmaz; tam sayfa ilan detayına
+// (`#/ilan/<id>`) gider. Detayın kendi sayfası `ListingDetailPage.tsx`'tedir.
+//
+// Satıcı gizliliği: kartlarda yalnızca maskelenmiş ad ("Kerem H.") görünür;
+// e-posta ve tam soyad hiçbir yerde yazılmaz (sunucu da göndermez).
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { ApiError, listingsApi, priceStatus, savedApi } from '../api/client'
-import type { ListingDetail, ListingWithMeta } from '../api/types'
-import { formatKm, formatPrice, formatSignedPrice, formatYear } from '../lib/format'
-import { Modal } from './Modal'
+import { ApiError, listingsApi, savedApi } from '../api/client'
+import type { ListingWithMeta } from '../api/types'
 import { EmptyState, ErrorState, SkeletonRows } from './ui'
+import { ListingCard } from './ListingCard'
 
 export interface ListingsPageProps {
   /** Giriş yapmış kullanıcının kimliği; ziyaretçide null. */
@@ -31,6 +32,8 @@ export interface ListingsPageProps {
   onToggleMine: () => void
   /** Liste yenilenmesini tetiklemek için dış sayaç (ilan yayımlandığında). */
   refreshKey: number
+  /** Karta tıklandığında: tam sayfa ilan detayına gider (#/ilan/<id>). */
+  onOpenListing: (listingId: number) => void
 }
 
 export function ListingsPage({
@@ -40,6 +43,7 @@ export function ListingsPage({
   mineOnly,
   onToggleMine,
   refreshKey,
+  onOpenListing,
 }: ListingsPageProps) {
   const [items, setItems] = useState<ListingWithMeta[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -47,8 +51,6 @@ export function ListingsPage({
   const [retry, setRetry] = useState(0)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-
-  const [detailId, setDetailId] = useState<number | null>(null)
 
   // --- Liste --------------------------------------------------------------
   useEffect(() => {
@@ -126,7 +128,6 @@ export function ListingsPage({
       try {
         await listingsApi.remove(listing.id)
         setItems((current) => (current ? current.filter((item) => item.id !== listing.id) : current))
-        if (detailId === listing.id) setDetailId(null)
       } catch (caught) {
         setActionError(
           caught instanceof ApiError || caught instanceof Error
@@ -137,7 +138,7 @@ export function ListingsPage({
         setBusyId(null)
       }
     },
-    [detailId],
+    [],
   )
 
   // --- Görünüm ------------------------------------------------------------
@@ -219,7 +220,7 @@ export function ListingsPage({
               listing={listing}
               isOwner={userId !== null && listing.owner_id === userId}
               busy={busyId === listing.id}
-              onOpen={() => setDetailId(listing.id)}
+              onOpen={() => onOpenListing(listing.id)}
               onToggleSaved={() => toggleSaved(listing)}
               onRemove={() => remove(listing)}
             />
@@ -227,355 +228,6 @@ export function ListingsPage({
         </div>
       )}
 
-      {detailId !== null ? (
-        <ListingDetailModal
-          listingId={detailId}
-          userId={userId}
-          onClose={() => setDetailId(null)}
-          onRequireAuth={onRequireAuth}
-        />
-      ) : null}
     </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Kart
-// ---------------------------------------------------------------------------
-function ListingCard({
-  listing,
-  isOwner,
-  busy,
-  onOpen,
-  onToggleSaved,
-  onRemove,
-}: {
-  listing: ListingWithMeta
-  isOwner: boolean
-  busy: boolean
-  onOpen: () => void
-  onToggleSaved: () => void
-  onRemove: () => void
-}) {
-  const status = priceStatus(listing)
-  const photoCount = listing.photo_urls.length
-
-  return (
-    <article className="listing-card card">
-      <button type="button" className="listing-media" onClick={onOpen}>
-        {listing.photo_url ? (
-          <img src={listing.photo_url} alt={listing.title ?? `${listing.brand} ${listing.model}`} loading="lazy" />
-        ) : (
-          <span className="listing-media-empty">Fotoğraf yok</span>
-        )}
-        {photoCount > 1 ? (
-          <span className="listing-photo-count num">{photoCount} fotoğraf</span>
-        ) : null}
-        <span className="listing-status" data-price-status={status.tone}>
-          {status.label}
-        </span>
-      </button>
-
-      <div className="listing-body">
-        <button type="button" className="listing-title" onClick={onOpen}>
-          {listing.title ?? `${listing.brand} ${listing.model}`}
-        </button>
-
-        <p className="listing-meta">
-          {listing.brand} {listing.model} · {formatYear(listing.model_year)}
-          {listing.equipment ? ` · ${listing.equipment}` : ''}
-        </p>
-
-        <p className="listing-tags">
-          <span className="num">{formatKm(listing.km)}</span>
-          {listing.fuel_type ? <span>{listing.fuel_type}</span> : null}
-          {listing.transmission ? <span>{listing.transmission}</span> : null}
-          {listing.city ? <span>{listing.city}</span> : null}
-        </p>
-
-        <div className="listing-price">
-          <span className="listing-price-value num">{formatPrice(listing.asking_price)}</span>
-          <span className="listing-price-note">
-            Model tahmini <span className="num">{formatPrice(listing.predicted_price)}</span> (
-            {formatSignedPrice(listing.asking_price - listing.predicted_price)})
-          </span>
-        </div>
-
-        <div className="listing-actions">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onToggleSaved}
-            disabled={busy}
-            aria-pressed={listing.is_saved}
-          >
-            {listing.is_saved ? 'Kaydedildi' : 'Kaydet'}
-          </button>
-
-          {isOwner ? (
-            <button
-              type="button"
-              className="btn btn-sm btn-danger"
-              onClick={onRemove}
-              disabled={busy}
-            >
-              İlanı Sil
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </article>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Detay penceresi
-// ---------------------------------------------------------------------------
-function ListingDetailModal({
-  listingId,
-  userId,
-  onClose,
-  onRequireAuth,
-}: {
-  listingId: number
-  userId: number | null
-  onClose: () => void
-  onRequireAuth: () => void
-}) {
-  const [detail, setDetail] = useState<ListingDetail | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [activePhoto, setActivePhoto] = useState(0)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-
-    listingsApi
-      .detail(listingId, controller.signal)
-      .then((data) => {
-        setDetail(data)
-        setLoading(false)
-      })
-      .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === 'AbortError') return
-        setError(caught instanceof Error ? caught.message : 'İlan detayı yüklenemedi.')
-        setLoading(false)
-      })
-
-    return () => controller.abort()
-  }, [listingId])
-
-  const photos = useMemo(() => {
-    if (!detail) return []
-    if (detail.photo_urls.length > 0) return detail.photo_urls
-    return detail.photo_url ? [detail.photo_url] : []
-  }, [detail])
-
-  const current = photos[activePhoto] ?? photos[0] ?? null
-
-  const toggleSaved = useCallback(async () => {
-    if (!detail) return
-    if (userId === null) {
-      onRequireAuth()
-      return
-    }
-    setSaving(true)
-    setSaveError(null)
-    try {
-      if (detail.is_saved) await savedApi.remove(detail.id)
-      else await savedApi.save(detail.id)
-      setDetail({ ...detail, is_saved: !detail.is_saved })
-    } catch (caught) {
-      setSaveError(
-        caught instanceof ApiError || caught instanceof Error
-          ? caught.message
-          : 'İşlem tamamlanamadı.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }, [detail, onRequireAuth, userId])
-
-  const status = detail ? priceStatus(detail) : null
-
-  return (
-    <Modal
-      title={detail?.title ?? 'İlan Detayı'}
-      note={
-        detail
-          ? `${detail.brand} ${detail.model} · ${formatYear(detail.model_year)}${
-              detail.equipment ? ` · ${detail.equipment}` : ''
-            }`
-          : undefined
-      }
-      onClose={onClose}
-      className="modal-detail"
-    >
-      {loading ? (
-        <SkeletonRows rows={6} label="İlan detayı yükleniyor" />
-      ) : error || !detail ? (
-        <ErrorState title="İlan açılamadı">{error ?? 'İlan bulunamadı.'}</ErrorState>
-      ) : (
-        <div className="detail-layout">
-          {/* Galeri */}
-          <div className="detail-gallery">
-            <div className="detail-photo">
-              {current ? (
-                <img src={current} alt={detail.title ?? `${detail.brand} ${detail.model}`} />
-              ) : (
-                <span className="listing-media-empty">Bu ilanda fotoğraf yok</span>
-              )}
-            </div>
-
-            {photos.length > 1 ? (
-              <>
-                <div className="detail-thumbs">
-                  {photos.map((url, index) => (
-                    <button
-                      key={url}
-                      type="button"
-                      className="detail-thumb"
-                      aria-pressed={index === activePhoto}
-                      onClick={() => setActivePhoto(index)}
-                      aria-label={`${index + 1}. fotoğraf`}
-                    >
-                      <img src={url} alt="" />
-                    </button>
-                  ))}
-                </div>
-                <div className="detail-nav">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setActivePhoto((index) => (index - 1 + photos.length) % photos.length)}
-                  >
-                    ← Önceki
-                  </button>
-                  <span className="num detail-nav-count">
-                    {activePhoto + 1} / {photos.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setActivePhoto((index) => (index + 1) % photos.length)}
-                  >
-                    Sonraki →
-                  </button>
-                </div>
-              </>
-            ) : null}
-
-            {detail.description ? (
-              <section className="detail-description">
-                <h3 className="detail-subtitle">Satıcı Açıklaması</h3>
-                <p>{detail.description}</p>
-              </section>
-            ) : null}
-          </div>
-
-          {/* Yan panel */}
-          <div className="detail-side">
-            <div className="detail-price-block">
-              <span className="detail-price num">{formatPrice(detail.asking_price)}</span>
-              {status ? (
-                <span className="listing-status" data-price-status={status.tone}>
-                  {status.label}
-                </span>
-              ) : null}
-            </div>
-
-            <dl className="detail-facts">
-              <div>
-                <dt>Model Tahmini</dt>
-                <dd className="num">{formatPrice(detail.predicted_price)}</dd>
-              </div>
-              <div>
-                <dt>Güven Aralığı</dt>
-                <dd className="num">
-                  {formatPrice(detail.lower_bound)} – {formatPrice(detail.upper_bound)}
-                </dd>
-              </div>
-              <div>
-                <dt>Modele Göre Fark</dt>
-                <dd className="num">
-                  {detail.diff_pct >= 0 ? '+' : '−'}
-                  {Math.abs(detail.diff_pct).toFixed(1).replace('.', ',')}%
-                </dd>
-              </div>
-              <div>
-                <dt>Kilometre</dt>
-                <dd className="num">{formatKm(detail.km)}</dd>
-              </div>
-              <div>
-                <dt>Yakıt / Vites</dt>
-                <dd>
-                  {[detail.fuel_type, detail.transmission].filter(Boolean).join(' · ') || '—'}
-                </dd>
-              </div>
-              <div>
-                <dt>Kasa / Motor</dt>
-                <dd>
-                  {[detail.body_type, detail.engine_cc ? `${Math.round(detail.engine_cc)} cc` : null]
-                    .filter(Boolean)
-                    .join(' · ') || '—'}
-                </dd>
-              </div>
-              <div>
-                <dt>Şehir</dt>
-                <dd>{detail.city ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>Ağır Hasar</dt>
-                <dd>{detail.damage_record ? 'Var' : 'Yok'}</dd>
-              </div>
-            </dl>
-
-            <div className="detail-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={toggleSaved}
-                disabled={saving}
-              >
-                {detail.is_saved ? 'Kaydedildi' : 'İlanı Kaydet'}
-              </button>
-              {saveError ? (
-                <p className="form-error" role="alert">
-                  {saveError}
-                </p>
-              ) : null}
-            </div>
-
-            {/* 2026 devir/MTV gider özeti */}
-            {detail.gider_ozeti ? (
-              <section className="detail-expenses">
-                <h3 className="detail-subtitle">2026 Devir ve MTV Özeti</h3>
-                <dl className="detail-facts">
-                  <div>
-                    <dt>{detail.gider_ozeti.noter_devir.kalem}</dt>
-                    <dd className="num">{formatPrice(detail.gider_ozeti.noter_devir.toplam)}</dd>
-                  </div>
-                  <div>
-                    <dt>{detail.gider_ozeti.mtv.kalem}</dt>
-                    <dd className="num">{formatPrice(detail.gider_ozeti.mtv.yillik_tutar)}</dd>
-                  </div>
-                  <div>
-                    <dt>Yıllık toplam (sigorta hariç)</dt>
-                    <dd className="num">{formatPrice(detail.gider_ozeti.yillik_toplam)}</dd>
-                  </div>
-                </dl>
-                <p className="expense-note">
-                  Tutarlar resmî 2026 tarifelerinden hesaplanır; tablo bir referanstır.
-                </p>
-              </section>
-            ) : null}
-          </div>
-        </div>
-      )}
-    </Modal>
   )
 }

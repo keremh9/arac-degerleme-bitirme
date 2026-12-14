@@ -15,10 +15,12 @@ Platform, ikinci el araç alım–satımında fiyatın **neden** oluştuğunu ve
 3. **Kilometre ve Ağır Hasar** — 0–400.000 km arası kaydırmalı kilometre seçimi ve ağır hasar kaydı beyanı.
 4. **Sonuç ve Analiz Raporu** — net piyasa değeri, konformal güven aralığı, beş bantlı gösterge, SHAP karar analizi, emsal karşılaştırması, fiyat koçu ve 2026 gider/vergi özeti.
 
-Bunlara ek olarak üyelik tabanlı iki sayfa bulunur:
+Bunlara ek olarak üyelik tabanlı dört sayfa bulunur:
 
-- **İlanlar Vitrini** (`#/ilanlar`) — üyelerin yayımladığı gerçek fotoğraflı ilanların üç kolonlu vitrini, ilan detayı, kaydetme ve ilan silme.
-- **İlan Ver** (`#/ilan-ver`) — seçilen aracın bilgileri ve model tahmini hazır gelir; satıcı başlık, serbest açıklama, istenen fiyat, il ve gerçek fotoğrafları ekleyerek ilanı yayımlar.
+- **İlanlar Vitrini** (`#/ilanlar`) — üyelerin yayımladığı gerçek fotoğraflı ilanların üç kolonlu vitrini, kaydetme ve ilan silme.
+- **İlan Detayı** (`#/ilan/<id>`) — kart tıklaması pencere değil **tam sayfa** açar: fotoğraf galerisi (tıklayınca tam ekran büyütme; ok tuşları ve `Esc` ile gezinme), teknik künye, satıcı açıklaması, model karşılaştırması ve 2026 gider özeti. Adres paylaşılabilir, geri tuşu vitrine döner.
+- **İlan Ver** (`#/ilan-ver`) — seçilen aracın bilgileri ve model tahmini hazır gelir; satıcı başlık, serbest açıklama, istenen fiyat, il ve gerçek fotoğrafları ekleyerek ilanı yayımlar. **İstenen Satış Fiyatı** yalnızca rakam kabul eder ve yazarken `1.300.000` biçiminde noktalanır.
+- **Kaydettiklerim** (`#/kaydedilenler`) — kullanıcının favori ilanları (giriş zorunlu).
 
 Rapor üretilirken hiçbir tutar tahmin edilmez veya uydurulmaz: tüm vergi ve masraf kalemleri `backend/data/tarifeler_2026.json` dosyasındaki resmî tarifelerden, deterministik Python fonksiyonlarıyla hesaplanır.
 
@@ -193,7 +195,9 @@ arac-degerleme-bitirme/
 | `GET` | `/health` | Servis, model ve veritabanı durumu |
 | `POST` | `/auth/register` | Üyelik oluşturma (ad soyad, e-posta, şifre) |
 | `POST` | `/auth/login` | Giriş; JWT döner |
+| `POST` | `/auth/google` | Google ID token ile giriş/üye ol |
 | `GET` | `/auth/me` | Oturum sahibinin bilgileri |
+| `PATCH` | `/auth/me` | Ad soyad, telefon ve telefon iletişim izni güncelleme |
 | `POST` | `/listings/upload-photos` | İlan fotoğrafı yükleme (1–5 dosya) |
 | `POST` | `/listings` | İlan oluşturma |
 | `GET` | `/listings` | İlan listesi (`?mine=true` ile yalnızca kendi ilanları) |
@@ -212,7 +216,11 @@ Değerleme uç noktaları ziyaretçiye açıktır. Üyelik, ilan ve kaydetme uç
 
 - **Giriş / Üye Ol** — sağ üstteki üye alanından açılan tek pencere (`AuthModal`) iki sekmelidir: **Giriş Yap** ve **Üye Ol**. Üye Ol; ad soyad, e-posta ve en az 8 karakterli şifre ister. Başarılı giriş/kayıttan sonra JWT tarayıcıda saklanır ve kullanıcı kesintisiz olarak ilan akışına devam eder.
 - **İlan vermek için giriş zorunludur.** Giriş yapmamış bir ziyaretçi **İlan Ver** düğmesine ya da rapordaki **Bu Aracı İlan Olarak Yayınla** düğmesine bastığında pencere, *"İlan vermek için üye girişi yapmanız gerekmektedir."* uyarısıyla açılır.
-- **Girişli kullanıcı** için başlık alanında adı, **İlanlarım / Kaydettiklerim** bağlantısı ve **Çıkış** düğmesi görünür.
+- **Girişli kullanıcı** için başlık alanında yalnızca **adı ve aşağı ok** görünür; menü hem üzerine gelince hem tıklanınca açılır: **İlanlarım · Kaydettiklerim · Bilgilerimi Düzenle · Çıkış Yap** (`Esc` ve dışarı tıklama kapatır).
+- **Telefon iletişim izni** — Üye Ol formunda telefon numarası ve *"İlanlarımda telefon numaram üzerinden bana ulaşılmasına izin veriyorum"* onay kutusu yer alır. İzin işaretlenmezse numara hiçbir ilanda görünmez; numara silinirse izin de kapanır (izinsiz numara tutarsız olurdu, sunucu `422` döner).
+- **Satıcı gizliliği** — vitrin ve ilan detayında satıcının e-postası veya tam soyadı **hiçbir koşulda** gösterilmez; yalnızca *Ad + soyadının ilk harfi* (`Kerem H.`) döner. Maskeleme sunucuda, tek bir yerde (`backend/services/privacy.py`) uygulanır; istemcide yeniden üretilmez.
+- **"Ara" düğmesi** — satıcı izin verdiyse ve numarası kayıtlıysa ilan detayında kehribar turuncu ahize ikonlu **Ara** düğmesi çıkar; tıklanınca numara görünür ve `tel:+90...` bağlantısıyla arama başlatılır. İzin yoksa düğme hiç çizilmez.
+- **Google ile Giriş** — yalnızca `AuthModal` penceresi içinde, resmî çok renkli Google "G" logosuyla. Ana sayfada veya üst çubukta ayrı bir Google düğmesi yoktur. `VITE_GOOGLE_CLIENT_ID` tanımsızsa düğme gizlenir, e-posta/şifre formu açık kalır. Telefonu olmayan Google kullanıcısına giriş sonrası *"İlanlarınızda alıcıların size ulaşabilmesi için telefon numaranızı profilinizden ekleyebilirsiniz."* uyarı şeridi gösterilir.
 - Pencere gezinmeyi tetiklemez; `ESC` ile kapanır, odak tuzağı ve `aria-modal` ile erişilebilirdir.
 
 ---
@@ -332,19 +340,37 @@ npm run build      # tsc -b && vite build
 python -m pytest tests/ -q
 ```
 
-Test paketi; katalog hiyerarşisini, düşük veri işaretlemesini, 2026 tarife dosyasının bütünlüğünü, noter/MTV/sigorta hesaplarını resmî referans tutarlarla karşılaştırmayı, bilinmeyen araç için 422 davranışını, API uç noktalarını, üyelik akışını, fotoğraf yükleme doğrulamalarını (boyut/uzantı/adet), çok fotoğraflı ilan oluşturmayı, serbest başlık/açıklama kalıcılığını ve ilan listeleme/silme yetkilerini kapsar.
+Test paketi; katalog hiyerarşisini, düşük veri işaretlemesini, 2026 tarife dosyasının bütünlüğünü, noter/MTV/sigorta hesaplarını resmî referans tutarlarla karşılaştırmayı, bilinmeyen araç için 422 davranışını, API uç noktalarını, üyelik akışını, fotoğraf yükleme doğrulamalarını (boyut/uzantı/adet), çok fotoğraflı ilan oluşturmayı, serbest başlık/açıklama kalıcılığını ve ilan listeleme/silme yetkilerini kapsar. `tests/test_phase25_privacy.py` ayrıca satıcı maskelemesini (e-posta/tam soyad sızıntısı yok), telefon normalizasyonunu, `PATCH /auth/me` davranışını ve telefon iletişim izninin ilan yanıtlarına etkisini doğrular.
 
 ### Ortam Değişkenleri (isteğe bağlı)
 
-Proje kökünde `.env` dosyası oluşturulabilir:
+Google ile giriş **iki** ortam değişkeni ister: biri arka uçta `id_token`
+doğrulaması, diğeri arayüzde Google Identity Services düğmesi için. İkisinde de
+**aynı** OAuth istemci kimliği kullanılır.
+
+**Proje kökünde `.env`** (arka uç):
 
 ```ini
 ENVIRONMENT=development
 DEBUG=true
 DATABASE_URL=sqlite:///./arac_degerleme.db
 JWT_SECRET_KEY=<uretimde-mutlaka-degistirilmeli>
-GOOGLE_CLIENT_ID=<google-giris-entegrasyonu-icin>
+# Google ID token doğrulaması. Boşsa yalnızca development ortamında
+# `demo:<e-posta>[:<ad>]` biçimindeki geliştirme belirteçleri kabul edilir.
+GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
 ```
+
+**`frontend/.env`** (arayüz):
+
+```ini
+# "Google ile Giriş Yap" düğmesi. Tanımsızsa düğme hiç gösterilmez ve
+# yalnızca e-posta/şifre girişi kalır; uygulama çalışmaya devam eder.
+VITE_GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
+```
+
+Her iki dosya da `.gitignore` kapsamındadır (`.env`, `.env.*`) ve depoya
+eklenmez. Google Cloud Console'da **Yetkili JavaScript kaynakları** listesine
+`http://localhost:5173` (geliştirme) eklenmelidir.
 
 ---
 
