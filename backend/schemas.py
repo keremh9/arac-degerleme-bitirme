@@ -120,6 +120,13 @@ class CatalogSpecs(BaseModel):
     kayit_sayisi: int
     dusuk_veri: bool
     teknik: dict[str, TeknikAlan] = Field(default_factory=dict)
+    vites_secenekleri: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Paketin veri setinde satıldığı vites tipleri, en yaygın olan başta. "
+            "Tek elemanlıysa paket tek vitesli; birden fazlaysa arayüz seçim sunar."
+        ),
+    )
 
 
 class WhatIfRequest(BaseModel):

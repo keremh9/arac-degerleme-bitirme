@@ -34,6 +34,9 @@ export interface FlowState {
   paket: string
   // Paket künyesi (yakıt, vites, kasa, motor hacmi)
   teknik: CatalogSpecs | null
+  // Seçilen vites. Paket tek vitesle satıldıysa künyedeki değer, birden
+  // fazlaysa kullanıcının künye kartında seçtiği değer.
+  vites: string
   kayitSayisi: number
   dusukVeri: boolean
   veriSetindeVar: boolean
@@ -49,6 +52,7 @@ export const EMPTY_FLOW: FlowState = {
   yil: null,
   paket: '',
   teknik: null,
+  vites: '',
   kayitSayisi: 0,
   dusukVeri: false,
   veriSetindeVar: true,
@@ -81,12 +85,15 @@ export function hashForStep(step: Step): string {
  */
 export function toSelection(state: FlowState): VehicleSelection | null {
   if (!hasVehicle(state) || state.yil === null) return null
+  // Kullanıcı künye kartından farklı bir vites seçtiyse seçim onu taşır;
+  // teknik künye olduğu gibi kalır, vites ayrı alanda yollanır.
   return {
     marka: state.marka,
     model: state.model,
     yil: state.yil,
     paket: state.paket,
     teknik: state.teknik,
+    vites: state.vites,
     kayitSayisi: state.kayitSayisi,
     dusukVeri: state.dusukVeri,
     veriSetindeVar: state.veriSetindeVar,
@@ -106,5 +113,18 @@ export function teknikText(specs: CatalogSpecs | null, key: string): string | nu
   const alan = specs?.teknik?.[key]
   if (!alan || alan.deger === null || alan.deger === undefined) return null
   const value = String(alan.deger).trim()
+  return value || null
+}
+
+/**
+ * Teknik alanın ekranda gösterilecek hâli (``metin`` alanı).
+ *
+ * ``teknikText`` API'ye gönderilecek ham değeri verir (örn. ``1248``);
+ * gösterimde birim eki olan ``metin`` kullanılır (örn. ``1248 cc``).
+ */
+export function teknikGorunum(specs: CatalogSpecs | null, key: string): string | null {
+  const alan = specs?.teknik?.[key]
+  if (!alan) return null
+  const value = alan.metin?.trim()
   return value || null
 }

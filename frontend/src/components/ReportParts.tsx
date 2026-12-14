@@ -24,7 +24,7 @@ import {
   formatSignedPrice,
   formatYear,
 } from '../lib/format'
-import { teknikText } from '../lib/flow'
+import { teknikGorunum } from '../lib/flow'
 import { ErrorState, SkeletonBlock } from './ui'
 
 // ---------------------------------------------------------------------------
@@ -52,20 +52,22 @@ export function ReportStrip({
           <span className="tag">{selection.paket}</span>
           {selection.teknik ? (
             <>
-              {teknikText(selection.teknik, 'engine_cc') ? (
-                <span className="tag">{teknikText(selection.teknik, 'engine_cc')}</span>
+              {teknikGorunum(selection.teknik, 'engine_cc') ? (
+                <span className="tag">{teknikGorunum(selection.teknik, 'engine_cc')}</span>
               ) : null}
-              {teknikText(selection.teknik, 'fuel_type') ? (
-                <span className="tag">{teknikText(selection.teknik, 'fuel_type')}</span>
+              {teknikGorunum(selection.teknik, 'fuel_type') ? (
+                <span className="tag">{teknikGorunum(selection.teknik, 'fuel_type')}</span>
               ) : null}
-              {teknikText(selection.teknik, 'transmission') ? (
-                <span className="tag">{teknikText(selection.teknik, 'transmission')}</span>
+              {selection.vites || teknikGorunum(selection.teknik, 'transmission') ? (
+                <span className="tag">
+                  {selection.vites || teknikGorunum(selection.teknik, 'transmission')}
+                </span>
               ) : null}
-              {teknikText(selection.teknik, 'body_type') ? (
-                <span className="tag">{teknikText(selection.teknik, 'body_type')}</span>
+              {teknikGorunum(selection.teknik, 'body_type') ? (
+                <span className="tag">{teknikGorunum(selection.teknik, 'body_type')}</span>
               ) : null}
-              {teknikText(selection.teknik, 'drive_type') ? (
-                <span className="tag">{teknikText(selection.teknik, 'drive_type')}</span>
+              {teknikGorunum(selection.teknik, 'drive_type') ? (
+                <span className="tag">{teknikGorunum(selection.teknik, 'drive_type')}</span>
               ) : null}
             </>
           ) : null}
@@ -253,7 +255,8 @@ export function ShapCard({
         <div className="factor-list">
           {factors.map((factor) => {
             const positive = factor.contribution >= 0
-            const width = (Math.abs(factor.contribution) / maxAbs) * 50
+            // Tek yönlü çubuk: uzunluk mutlak TL katkısına göre 0–100%
+            const width = (Math.abs(factor.contribution) / maxAbs) * 100
             return (
               <div className="factor" key={factor.feature}>
                 <div className="factor-head">
@@ -409,7 +412,7 @@ export function PriceCoach({
       <div className="card-head">
         <div>
           <h2 className="card-title" id="koc-baslik">
-            Hafif Fiyat Koçu
+            Fiyat Koçu
           </h2>
           <p className="card-note">
             Aklınızdaki fiyatı yazın; modelin güven aralığıyla karşılaştıralım.

@@ -1,8 +1,10 @@
-// Üst çubuk: solda "Araç Değer" logo, ortada kurumsal adım izleyici,
-// sağda Faz 2 için hazır pasif "Üye Girişi" alanı.
+// Üst çubuk: solda "Araç Değer" logo + tek satır ürün etiketi, ortada adım
+// izleyici, sağda Faz 2 için hazır pasif "Üye Girişi" alanı.
 //
 // Tüm sayfalarda sabittir. Adım izleyici değerleme akışının neresinde
 // olduğumuzu gösterir: 1. Araç Seçimi → 2. Km & Hasar → 3. Analiz Raporu.
+// Logoya basmak her zaman yeni bir değerlemeye başlar: önceki araç seçimi
+// sıfırlanır ve akış 1. adımdan açılır.
 
 import { Fragment } from 'react'
 
@@ -12,6 +14,8 @@ import { Logo } from './ui'
 export interface HeaderProps {
   step: Step
   onNavigate: (step: Step) => void
+  /** Logoya basıldığında: akışı sıfırlayıp araç seçiminden başlatır. */
+  onRestart: () => void
 }
 
 const STEPS: { step: Step; label: string }[] = [
@@ -22,7 +26,7 @@ const STEPS: { step: Step; label: string }[] = [
 
 const ORDER: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor']
 
-export function Header({ step, onNavigate }: HeaderProps) {
+export function Header({ step, onNavigate, onRestart }: HeaderProps) {
   // Anasayfada hiçbir adım aktif değildir; akış sayfalarında bulunulan
   // adım işaretlenir ve geçmiş adımlara dönülebilir.
   const currentIndex = ORDER.indexOf(step)
@@ -33,14 +37,11 @@ export function Header({ step, onNavigate }: HeaderProps) {
         <button
           type="button"
           className="brand"
-          onClick={() => onNavigate('anasayfa')}
-          aria-label="Araç Değer — ana sayfa"
+          onClick={onRestart}
+          aria-label="Araç Değer — yeni değerlemeye başla"
         >
           <Logo />
-          <span className="brand-name">
-            <strong>Araç Değer</strong>
-            <span>Kurumsal Değerleme</span>
-          </span>
+          <span className="brand-tagline">2. El Araç Değerleme</span>
         </button>
 
         <nav className="steps" aria-label="Değerleme adımları">

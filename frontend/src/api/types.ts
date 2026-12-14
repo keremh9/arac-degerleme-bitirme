@@ -80,6 +80,11 @@ export interface CatalogSpecs {
   kayit_sayisi: number
   dusuk_veri: boolean
   teknik: Record<string, TeknikAlan>
+  /**
+   * Bu paketin veri setinde satıldığı vites tipleri; en yaygın olan başta.
+   * Tek elemanlıysa paket tek vitesli, birden fazlaysa kullanıcı seçer.
+   */
+  vites_secenekleri: string[]
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +243,8 @@ export interface VehicleSelection {
   paket: string
   /** Paket künyesinden gelen teknik bilgiler (yakıt, vites, kasa, cc). */
   teknik: CatalogSpecs | null
+  /** Künye kartında seçilen vites; paket tek vitesliyse künyedeki değer. */
+  vites: string
   /** Seçilen paketin veri setindeki kayıt sayısı (düşük veri uyarısı için). */
   kayitSayisi: number
   dusukVeri: boolean

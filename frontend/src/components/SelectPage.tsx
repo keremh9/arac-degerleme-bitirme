@@ -4,7 +4,9 @@
 // Yan yana dört kolon: Marka → Model → Yıl → Paket. Üstte breadcrumb.
 // Kayıt sayısı 5'in altındaki seçenekler gri ve yıldızlı gösterilir; böyle
 // bir paket seçilirse altta uyarı çıkar. Paket seçilince teknik künye
-// (Yakıt, Vites, Kasa, Motor Hacmi) salt okunur kart olarak açılır.
+// (Yakıt, Vites, Kasa, Motor Hacmi) kart olarak açılır. Paket veri setinde
+// birden fazla vites tipiyle satılmışsa Vites alanı salt okunur kalmaz;
+// kullanıcı Manuel / Otomatik düğmelerinden birini seçer.
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -23,6 +25,8 @@ interface SelectPageProps {
   onPickPackage: (paket: string) => void
   /** Künye yüklendiğinde teknik bilgiyi akış durumuna yazar. */
   onSpecsLoaded: (paket: string, specs: CatalogSpecs) => void
+  /** Kullanıcı künye kartından vites seçtiğinde çağrılır. */
+  onPickTransmission: (vites: string) => void
   onClearPackage: () => void
   onContinue: () => void
 }
@@ -42,6 +46,7 @@ export function SelectPage({
   onPickYear,
   onPickPackage,
   onSpecsLoaded,
+  onPickTransmission,
   onClearPackage,
   onContinue,
 }: SelectPageProps) {
@@ -321,7 +326,7 @@ export function SelectPage({
         </Column>
       </div>
 
-      {/* Teknik künye: paket seçilince açılır, salt okunur */}
+      {/* Teknik künye: paket seçilince açılır; vites seçilebilir olabilir */}
       {flow.paket ? (
         <section className="specs" aria-live="polite">
           <div className="specs-head">
@@ -329,7 +334,7 @@ export function SelectPage({
               Teknik Künye
               <span className="tag">{flow.paket}</span>
             </p>
-            <span className="tag tag-brand">Otomatik · salt okunur</span>
+            <span className="tag tag-brand">Otomatik dolduruldu</span>
           </div>
 
           {specsLoading ? (
@@ -343,12 +348,47 @@ export function SelectPage({
           ) : specs?.bulundu ? (
             <>
               <dl className="specs-grid">
-                {Object.entries(specs.teknik).map(([key, alan]) => (
-                  <div className="spec" key={key}>
-                    <dt>{alan.etiket}</dt>
-                    <dd>{alan.metin ?? '—'}</dd>
-                  </div>
-                ))}
+                {Object.entries(specs.teknik).map(([key, alan]) => {
+                  // Paket birden fazla vitesle satıldıysa Vites alanı salt
+                  // okunur kalmaz: kullanıcı lehine seçim düğmeleri çıkar.
+                  const secenekler = specs.vites_secenekleri
+                  if (key === 'transmission' && secenekler.length > 1) {
+                    return (
+                      <div className="spec spec-wide" key={key}>
+                        <dt>{alan.etiket}</dt>
+                        <dd>
+                          <span
+                            className="vites-group"
+                            role="group"
+                            aria-label="Vites tipi seçimi"
+                          >
+                            {secenekler.map((secenek) => (
+                              <button
+                                key={secenek}
+                                type="button"
+                                className="vites-choice"
+                                aria-pressed={flow.vites === secenek}
+                                onClick={() => onPickTransmission(secenek)}
+                              >
+                                {secenek}
+                              </button>
+                            ))}
+                          </span>
+                          <span className="spec-hint">
+                            Bu paket iki şanzımanla satıldı; seçtiğiniz vites
+                            değerlemede kullanılır.
+                          </span>
+                        </dd>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className="spec" key={key}>
+                      <dt>{alan.etiket}</dt>
+                      <dd>{alan.metin ?? '—'}</dd>
+                    </div>
+                  )
+                })}
               </dl>
               <div className="specs-foot">
                 <p>

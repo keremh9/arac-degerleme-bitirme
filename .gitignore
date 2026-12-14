@@ -83,3 +83,9 @@ desktop.ini
 
 # TypeScript derleme bilgisi
 *.tsbuildinfo
+
+# ---------------------------------------------------------------------------
+# Yerel çalışma dosyaları (depoya eklenmez)
+# ---------------------------------------------------------------------------
+evren-claude.bat
+MEZUNİYET PROJESİ RAPORU.pdf

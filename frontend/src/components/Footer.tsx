@@ -14,8 +14,9 @@ export function Footer({ onNavigate }: FooterProps) {
         <div className="footer-brand">
           <p className="footer-title">Araç Değer</p>
           <p>
-            İkinci el araçlar için makine öğrenmesi tabanlı değerleme, konformal
-            güven aralığı, SHAP açıklanabilirliği ve 2026 gider/vergi özeti.
+            İkinci el aracınızın güncel piyasa değerini, güvenilir fiyat aralığını
+            ve 2026 yılı alım-satım, vergi ve sigorta giderlerini tek raporda
+            görün.
           </p>
         </div>
 
@@ -38,15 +39,15 @@ export function Footer({ onNavigate }: FooterProps) {
         <nav className="footer-col" aria-labelledby="footer-kaynak">
           <h2 id="footer-kaynak">Veri ve Kaynak</h2>
           <ul>
-            <li>TÜBİTAK 2209-A veri seti · 197.873 kayıt</li>
-            <li>LightGBM + konformal aralık</li>
-            <li>2026 resmî tarifeler (GİB, Adalet Bak., SEDDK)</li>
+            <li>Güncel İkinci El Piyasa Verileri</li>
+            <li>İstatistiksel Değerleme Motoru</li>
+            <li>2026 Resmî Noter, MTV ve Sigorta Tarifeleri</li>
           </ul>
         </nav>
       </div>
 
       <div className="shell footer-legal">
-        <p>© 2026 Araç Değer — İstanbul Topkapı Üniversitesi Yazılım Mühendisliği Bitirme Projesi</p>
+        <p>© 2026 Araç Değer — Mehmet Kerem Hakan</p>
         <p>Yatırım veya resmî ekspertiz tavsiyesi değildir.</p>
       </div>
     </footer>

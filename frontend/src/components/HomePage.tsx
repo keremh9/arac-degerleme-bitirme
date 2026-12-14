@@ -1,11 +1,17 @@
 // Sayfa 1 — Açılış ve Piyasa Nabzı
 //
 // Üç bölüm:
-//   1. Hero — koyu lacivert kurumsal başlık, sağda 5 bantlı interaktif örnek
+//   1. Hero — sade başlık, kısa açıklama, sağda 5 bantlı interaktif örnek
 //      fiyat göstergesi ve "Aracını Değerle" düğmesi.
-//   2. Canlı veri özeti bandı — GET /market-trends'ten gelen gerçek rakamlar:
-//      analiz edilen ilan, model R², kapsanan marka/model, Türkiye medyanı.
-//   3. Metodoloji kartları — Nedir / Nasıl Hesaplıyoruz? / Önemli Bilgilendirme.
+//   2. Canlı piyasa göstergeleri — GET /market-trends'ten gelen gerçek
+//      rakamlar: kapsanan marka/model, Türkiye medyanı, en çok ilanı olan
+//      marka ve 2026 gider/vergi özeti.
+//   3. Metodoloji kartları — Nedir / Nasıl Hesaplıyoruz? / Önemli
+//      Bilgilendirme. Sayfa açıldığında göze batmaması için hero ve gösterge
+//      bandının altına yerleştirilir.
+//
+// Dil son kullanıcıya yöneliktir: model adı, doğruluk skoru, veri seti adı
+// gibi teknik terimler arayüzde gösterilmez.
 
 import { useEffect, useMemo, useState } from 'react'
 
@@ -13,12 +19,6 @@ import { marketApi } from '../api/client'
 import type { MarketTrends } from '../api/types'
 import { formatCount, formatNumber, formatPrice, formatPriceNumber } from '../lib/format'
 import { EmptyState, ErrorState, SectionHeading, SkeletonBlock } from './ui'
-
-// Veri seti ve model künyesi: gerçek artefaktlardan gelen sabit değerler.
-// 197.873 — models/lgbm_real_v2_metrics.json `dataset.clean_rows`
-// R² = 0.9724 — aynı dosyanın `v2.test.r2` değeri
-const DATASET_ROWS = 197_873
-const MODEL_R2 = 0.9724
 
 // 5 bantlı örnek gösterge: medyan piyasa değerinin katları. Bantlar medyan
 // üzerinden tanımlanır, böylece piyasa verisi geldiğinde somut TL aralıkları
@@ -63,6 +63,8 @@ export function HomePage({ onStart }: { onStart: () => void }) {
   const brands = trends?.brand_count ?? 0
   const models = trends?.model_count ?? 0
   const median = trends?.price.median ?? null
+  // En çok ilanı olan marka: veri setindeki gerçek sayımdan gelir.
+  const topBrand = trends?.top_brands[0] ?? null
 
   // Bant aralıkları medyan üzerinden hesaplanır.
   const bands = useMemo(() => {
@@ -86,43 +88,24 @@ export function HomePage({ onStart }: { onStart: () => void }) {
       <section className="hero">
         <div className="shell hero-inner">
           <div className="hero-copy">
-            <span className="hero-eyebrow">
-              Kurumsal araç değerleme · 2026
-            </span>
+            <span className="hero-eyebrow">İkinci el araç değerleme · 2026</span>
             <h1>
-              Aracınızın gerçek piyasa değeri,
+              Aracınızın piyasa değerini
               <br />
-              <em>tahminle değil veriyle.</em>
+              <em>dakikalar içinde öğrenin.</em>
             </h1>
             <p className="hero-lead">
-              197.873 gerçek ikinci el ilanıyla eğitilen LightGBM modeli; her tahmin
-              için konformal güven aralığı, SHAP karar analizi ve 2026 gider/vergi
-              özeti üretir. Serbest metin yok — araç katalogdan seçilir.
+              Aracınızın marka, model, yıl, kilometre ve hasar bilgilerine göre
+              güncel piyasa değerini, güvenilir fiyat aralığını ve 2026 yılı
+              alım-satım / vergi gider özetini saniyeler içinde öğrenin.
             </p>
 
             <div className="hero-actions">
               <button type="button" className="btn btn-primary btn-lg" onClick={onStart}>
                 Aracını Değerle
               </button>
-              <span className="tag tag-ink">
-                3 adım · üyeliksiz · ücretsiz
-              </span>
+              <span className="tag tag-ink">3 adım · üyeliksiz · ücretsiz</span>
             </div>
-
-            <dl className="hero-meta">
-              <div>
-                <dt>Model</dt>
-                <dd>LightGBM v2</dd>
-              </div>
-              <div>
-                <dt>Aralık</dt>
-                <dd>Konformal %80</dd>
-              </div>
-              <div>
-                <dt>Açıklama</dt>
-                <dd>SHAP (TL)</dd>
-              </div>
-            </dl>
           </div>
 
           {/* 5 bantlı interaktif örnek fiyat göstergesi */}
@@ -162,9 +145,9 @@ export function HomePage({ onStart }: { onStart: () => void }) {
                   ))}
                 </div>
                 <p className="gauge-foot">
-                  Bantlar Türkiye geneli medyan değer üzerinden örnek olarak ölçeklenmiştir.
-                  Kendi aracınız için gerçek tahmin, seçtiğiniz marka-model-yıl-kilometreye
-                  göre hesaplanır.
+                  Bantlar Türkiye geneli medyan değer üzerinden örnek olarak
+                  ölçeklenmiştir. Kendi aracınız için gerçek tahmin, seçtiğiniz
+                  marka-model-yıl-kilometreye göre hesaplanır.
                 </p>
               </>
             )}
@@ -172,40 +155,42 @@ export function HomePage({ onStart }: { onStart: () => void }) {
         </div>
       </section>
 
-      {/* --- Canlı veri özeti bandı ------------------------------------- */}
+      {/* --- Canlı piyasa göstergeleri ---------------------------------- */}
       <div className="shell">
-        <section className="metrics" aria-label="Canlı veri özeti">
-          <div className="metric">
-            <p className="metric-label">Analiz Edilen Gerçek İlan</p>
-            <p className="metric-value num">{formatCount(DATASET_ROWS)}</p>
-            <p className="metric-note">TÜBİTAK 2209-A veri setinden temizlenen kayıt</p>
-          </div>
-
-          <div className="metric">
-            <p className="metric-label">Model Doğruluk Skoru</p>
-            <p className="metric-value num">
-              R² = {MODEL_R2.toFixed(3).replace('.', ',')}
-            </p>
-            <p className="metric-note">LightGBM v2 · %20 test kümesi</p>
-          </div>
-
+        <section className="metrics" aria-label="Piyasa göstergeleri">
           <div className="metric">
             <p className="metric-label">Kapsanan Marka / Model</p>
             <p className="metric-value num">
               {loading ? '—' : `${formatNumber(brands)} Marka`}
               {loading ? null : <small> / {formatNumber(models)} Model</small>}
             </p>
+            <p className="metric-note">Tüm binek araç segmentleri</p>
+          </div>
+
+          <div className="metric">
+            <p className="metric-label">Türkiye Geneli Medyan Değer</p>
+            <p className="metric-value num">
+              {loading ? '—' : median === null ? '—' : formatPrice(median)}
+            </p>
+            <p className="metric-note">Güncel ikinci el piyasa ortancası</p>
+          </div>
+
+          <div className="metric">
+            <p className="metric-label">En Çok İlanı Olan Marka</p>
+            <p className="metric-value">
+              {loading ? '—' : (topBrand?.brand ?? '—')}
+            </p>
             <p className="metric-note">
-              {loading ? 'Katalog yükleniyor' : 'Veri setinde temsil edilen gerçek kombinasyon'}
+              {topBrand
+                ? `${formatCount(topBrand.listing_count)} ilanla ilk sırada`
+                : 'Piyasa verisi yükleniyor'}
             </p>
           </div>
 
           <div className="metric">
-            <p className="metric-label">Türkiye Geneli Medyan</p>
-            <p className="metric-value num">
-              {loading ? '—' : median === null ? '—' : formatPrice(median)}
-            </p>
-            <p className="metric-note">Tüm veri setinin medyan ikinci el değeri</p>
+            <p className="metric-label">2026 Gider ve Vergi Özeti</p>
+            <p className="metric-value">Noter + MTV + Sigorta</p>
+            <p className="metric-note">Resmî 2026 tarifeleriyle anlık hesaplanır</p>
           </div>
         </section>
 
@@ -225,11 +210,11 @@ export function HomePage({ onStart }: { onStart: () => void }) {
         ) : null}
 
         {/* --- Metodoloji kartları -------------------------------------- */}
-        <section className="section" aria-label="Metodoloji">
+        <section className="section method-section" aria-label="Nasıl çalışır">
           <SectionHeading
-            eyebrow="Metodoloji"
-            title="Rakamların arkasında ne var?"
-            note="Ürün, altında çalışan veri ve modeli açıkça anlatır. Aşağıdaki üç kart, ne yaptığımızı, nasıl hesapladığımızı ve neyi vaat etmediğimizi özetler."
+            eyebrow="Nasıl çalışır?"
+            title="Rakamlar nereden geliyor?"
+            note="Üç kısa başlıkta ne yaptığımızı, değeri nasıl hesapladığımızı ve neyi vaat etmediğimizi özetledik."
           />
 
           <div className="method-grid">
@@ -239,24 +224,24 @@ export function HomePage({ onStart }: { onStart: () => void }) {
               </span>
               <h3>Nedir?</h3>
               <p>
-                Araç Değer, ikinci el bir aracın <strong>piyasa değerini</strong> gerçek
-                ilan verisiyle tahmin eden kurumsal bir değerleme ürünüdür. Seçtiğiniz araç
-                için net bir fiyat, o fiyatın istatistiksel olarak güvenilir alt–üst bandı,
-                fiyatı neyin ittiğinin açıklaması ve alım-satımda ödeyeceğiniz 2026
+                Araç Değer, ikinci el bir aracın <strong>güncel piyasa değerini</strong>{' '}
+                gerçek ilan verileriyle hesaplayan bir değerleme aracıdır. Seçtiğiniz
+                araç için net bir fiyat, o fiyatın güvenilir alt–üst aralığı, fiyatı
+                neyin yukarı ya da aşağı çektiği ve alım-satımda ödeyeceğiniz 2026
                 giderleri tek raporda birleşir.
               </p>
               <ul className="method-list">
                 <li>
                   <span>Araç seçimi</span>
-                  <strong>Katalog</strong>
+                  <strong>Katalogdan</strong>
                 </li>
                 <li>
                   <span>Fiyat tahmini</span>
-                  <strong>LightGBM v2</strong>
+                  <strong>Piyasa verisiyle</strong>
                 </li>
                 <li>
                   <span>Güven aralığı</span>
-                  <strong>Konformal</strong>
+                  <strong>%80 olasılıkla</strong>
                 </li>
               </ul>
             </article>
@@ -267,26 +252,27 @@ export function HomePage({ onStart }: { onStart: () => void }) {
               </span>
               <h3>Nasıl Hesaplıyoruz?</h3>
               <p>
-                Açık kaynak <strong>TÜBİTAK 2209-A</strong> veri setinden temizlenen{' '}
-                <strong>197.873</strong> kayıtla eğitilen bir <strong>LightGBM</strong>{' '}
-                modeli kullanıyoruz. Her tahmin için ayrıca <strong>konformal</strong>{' '}
-                yöntemle ampirik kapsaması %80 olan bir güven aralığı kalibre edilir;
-                SHAP ile fiyatı yukarı ve aşağı çeken faktörler TL cinsinden raporlanır.
-                İlan metinleri, fotoğraflar veya canlı ikinci el sitelerinden kazınan
-                güncel veri <strong>kullanılmaz</strong>.
+                Değerleme, Türkiye ikinci el pazarına ait <strong>yaklaşık 200 bin
+                gerçek araç ilanından</strong> öğrenen bir istatistiksel modelle
+                yapılır. Model; marka, model, yıl, kilometre, motor hacmi, yakıt,
+                vites, kasa tipi ve hasar geçmişini birlikte değerlendirir. Her
+                tahminin yanında, gerçek fiyatı <strong>%80 olasılıkla</strong>{' '}
+                içeren bir güven aralığı ve fiyatı yukarı–aşağı çeken etkenlerin
+                TL karşılığı gösterilir. İlan metinleri, fotoğraflar veya başka
+                sitelerden çekilen canlı veri <strong>kullanılmaz</strong>.
               </p>
               <ul className="method-list">
                 <li>
-                  <span>Temizlenen kayıt</span>
-                  <strong className="num">197.873</strong>
+                  <span>Değerlendirilen ilan</span>
+                  <strong className="num">≈ 200 bin</strong>
                 </li>
                 <li>
-                  <span>Test R²</span>
-                  <strong className="num">0,9724</strong>
+                  <span>Güven aralığı</span>
+                  <strong className="num">%80</strong>
                 </li>
                 <li>
-                  <span>Aralık kapsaması</span>
-                  <strong className="num">%80,5</strong>
+                  <span>Gider tarifesi</span>
+                  <strong className="num">2026</strong>
                 </li>
               </ul>
             </article>
@@ -297,13 +283,14 @@ export function HomePage({ onStart }: { onStart: () => void }) {
               </span>
               <h3>Önemli Bilgilendirme</h3>
               <p>
-                Tahminler istatistiksel model çıktısıdır; <strong>resmî ekspertiz</strong>{' '}
-                veya <strong>yatırım tavsiyesi değildir</strong>. Aracın gerçek durumu
-                (kaporta, mekanik, bakım geçmişi) tahmine yansımaz. Veri setinde yeterli
-                kaydı olmayan paketlerde tahmin sapması yükselebilir; bu paketler katalogda
-                yıldızla işaretlenir. Gider ve vergi tutarları 2026 resmî tarifelerinden
-                hesaplanır, ancak sigorta primleri sürücünün hasarsızlık basamağına ve ile
-                göre değişir.
+                Sonuçlar istatistiksel bir tahmindir;{' '}
+                <strong>resmî ekspertiz</strong> veya{' '}
+                <strong>yatırım tavsiyesi değildir</strong>. Aracın gerçek durumu
+                (kaporta, mekanik, bakım geçmişi) tahmine yansımaz. Hakkında az
+                veri bulunan araçlarda tahmin sapabilir; bu araçlar katalogda
+                yıldızla işaretlenir. Gider ve vergi tutarları 2026 resmî
+                tarifelerinden hesaplanır, ancak sigorta primleri sürücünün
+                hasarsızlık basamağına ve ile göre değişir.
               </p>
               <ul className="method-list">
                 <li>
@@ -326,8 +313,8 @@ export function HomePage({ onStart }: { onStart: () => void }) {
         {!loading && !error && !trends ? (
           <div style={{ marginTop: 'var(--space-6)' }}>
             <EmptyState title="Piyasa verisi boş">
-              Arka uç çalışıyor ancak piyasa özeti dönmedi. Birkaç saniye sonra yeniden
-              deneyin.
+              Arka uç çalışıyor ancak piyasa özeti dönmedi. Birkaç saniye sonra
+              yeniden deneyin.
             </EmptyState>
           </div>
         ) : null}

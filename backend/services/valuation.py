@@ -188,8 +188,11 @@ class ValuationService:
     def summarize_explanation(self, explanation: dict[str, Any]) -> str:
         """SHAP çıktısını sade Türkçe bir cümleye çevirir.
 
-        Örnek: "Fiyatı en çok **model** ve **model yılı** yukarı çekiyor;
-        **kilometre** ve **donanım** aşağı çekiyor."
+        Örnek: "Fiyatı en çok model ve model yılı yukarı çekiyor; kilometre ve
+        donanım aşağı çekiyor."
+
+        Metin arayüzde düz cümle olarak gösterilir; bu yüzden **Markdown
+        işaretlemesi içermez** (yıldız, alt çizgi vb.).
         """
         positives = [factor["label"] for factor in explanation.get("top_positive", [])[:3]]
         negatives = [factor["label"] for factor in explanation.get("top_negative", [])[:3]]
@@ -206,11 +209,11 @@ class ValuationService:
 
 
 def _join_labels(labels: list[str]) -> str:
-    """Etiketleri Türkçe "ve" bağlacıyla birleştirir."""
-    quoted = [f"**{label.lower()}**" for label in labels]
-    if len(quoted) == 1:
-        return quoted[0]
-    return ", ".join(quoted[:-1]) + " ve " + quoted[-1]
+    """Etiketleri Türkçe "ve" bağlacıyla birleştirir (işaretlemesiz düz metin)."""
+    named = [label.lower() for label in labels]
+    if len(named) == 1:
+        return named[0]
+    return ", ".join(named[:-1]) + " ve " + named[-1]
 
 
 @lru_cache(maxsize=1)

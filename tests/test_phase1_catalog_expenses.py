@@ -373,6 +373,89 @@ def test_catalog_specs_endpoint_teknik_kunye():
 
 
 @_needs_model
+def test_catalog_specs_vites_secenekleri_doner():
+    """Paket künyesi, satıldığı vites tiplerini yaygınlık sırasıyla verir."""
+    from fastapi.testclient import TestClient
+
+    from backend.main import create_app
+
+    with TestClient(create_app()) as client:
+        yanit = client.get(
+            "/catalog/specs",
+            params={"marka": "Opel", "model": "Astra", "yil": 2010, "paket": "1.3 CDTI Enjoy"},
+        )
+        govde = yanit.json()
+
+    secenekler = govde["vites_secenekleri"]
+    assert isinstance(secenekler, list) and secenekler
+    # Baskın vites, künyedeki Vites alanıyla aynı olmalı.
+    assert secenekler[0] == govde["teknik"]["transmission"]["deger"]
+    # Tekrarlı seçenek yok.
+    assert len(secenekler) == len(set(secenekler))
+
+
+def test_vites_secenekleri_yayginlik_sirasina_gore():
+    """`_vites_secenekleri` en sık görülen vitesi başa alır."""
+    import pandas as pd
+
+    from backend.services.catalog import _vites_secenekleri
+
+    seri = pd.DataFrame(
+        {
+            "transmission": [
+                "Manuel",
+                "Manuel",
+                "Otomatik",
+                "Manuel",
+                "Otomatik",
+                "Yarı Otomatik",
+                None,
+            ]
+        }
+    )
+    assert _vites_secenekleri(seri) == ["Manuel", "Otomatik", "Yarı Otomatik"]
+
+    # Tek vites: tek elemanlı liste.
+    tek = pd.DataFrame({"transmission": ["Otomatik", "Otomatik"]})
+    assert _vites_secenekleri(tek) == ["Otomatik"]
+
+    # Tüm değerler boş ya da sütun yok: boş liste (arayüz salt okunur kalır).
+    bos = pd.DataFrame({"transmission": [None, None]})
+    assert _vites_secenekleri(bos) == []
+    assert _vites_secenekleri(pd.DataFrame({"brand": ["Opel"]})) == []
+
+
+@_needs_model
+def test_explain_ozeti_markdown_yildizi_icermez():
+    """Özet cümlesi arayüzde düz metin olarak gösterilir; `*` içermemeli."""
+    from fastapi.testclient import TestClient
+
+    from backend.main import create_app
+
+    govde = {
+        "brand": "Opel",
+        "model": "Astra",
+        "model_year": 2010,
+        "km": 180_000,
+        "equipment": "1.3 CDTI Enjoy",
+        "engine_cc": 1248,
+        "engine_power_hp": 90,
+        "door_count": 5,
+        "fuel_type": "Dizel",
+        "transmission": "Manuel",
+        "body_type": "Hatchback",
+    }
+
+    with TestClient(create_app()) as client:
+        yanit = client.post("/explain", json=govde)
+
+    assert yanit.status_code == 200
+    ozet = yanit.json()["summary"]
+    assert isinstance(ozet, str) and ozet
+    assert "*" not in ozet
+
+
+@_needs_model
 def test_predict_katalog_disi_araca_422_doner():
     """Bilinmeyen araç varsayılan bir araca yuvarlanmaz; 422 alır."""
     from fastapi.testclient import TestClient

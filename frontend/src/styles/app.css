@@ -65,25 +65,13 @@
   width: auto;
 }
 
-.brand-name {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-}
-
-.brand-name strong {
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-display);
-  color: var(--ink);
-}
-
-.brand-name span {
-  font-size: var(--text-2xs);
+.brand-tagline {
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
 }
 
 /* --- Adım izleyici -------------------------------------------------------- */
@@ -528,35 +516,6 @@
   margin-top: var(--space-6);
 }
 
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--navy-line);
-}
-
-.hero-meta div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.hero-meta dt {
-  font-size: var(--text-2xs);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: var(--navy-muted);
-}
-
-.hero-meta dd {
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  color: var(--ink-inverse);
-  font-variant-numeric: tabular-nums;
-}
-
 /* --- 5 bantlı örnek fiyat göstergesi -------------------------------------- */
 .gauge-card {
   padding: var(--space-5);
@@ -719,6 +678,14 @@
 /* --- Metodoloji kartları -------------------------------------------------- */
 .section {
   margin-top: var(--space-9);
+}
+
+/* Metodoloji bölümü ilk ekranda göze batmaz: hero ve gösterge bandının
+   ardından, kaydırınca görünür. (Piksel değeri değil ölçü token'ı
+   kullanılır; 1440×1000 ve 1280×800 ekranlarda bölümün üst kenarı ekran
+   yüksekliğinin altında kalır.) */
+.method-section {
+  margin-top: 300px;
 }
 
 .section-head {
@@ -1058,6 +1025,58 @@
   font-weight: var(--weight-semibold);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+/* Vites alanı birden fazla seçenek sunduğunda kartı iki kolona yayar. */
+.spec-wide {
+  grid-column: span 2;
+}
+
+.spec-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-regular);
+  color: var(--ink-faint);
+  font-variant-numeric: normal;
+}
+
+.vites-group {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--panel-sunken);
+}
+
+.vites-choice {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.vites-choice:hover {
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.vites-choice[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: var(--weight-semibold);
+}
+
+.vites-choice:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .specs-foot {
@@ -1548,6 +1567,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Tek yönlü çubuk: her satır soldan sağa dolar; uzunluk mutlak TL
+   büyüklüğüne orantılıdır. Yeşil fiyatı artıran, kırmızı düşüren etken. */
 .factor-bar {
   position: relative;
   height: 8px;
@@ -1560,27 +1581,17 @@
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
   border-radius: 2px;
+  transition: width 220ms ease;
 }
 
 .factor-bar span[data-sign='positive'] {
-  left: 50%;
   background: var(--positive);
 }
 
 .factor-bar span[data-sign='negative'] {
-  right: 50%;
   background: var(--negative);
-}
-
-.factor-bar::before {
-  content: '';
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  left: 50%;
-  width: 1px;
-  background: var(--line-strong);
 }
 
 .factor-amount {

@@ -57,7 +57,9 @@ export function ReportPage({ flow, onEdit }: ReportPageProps) {
       engine_power_hp: teknikNumber(selection.teknik, 'engine_power_hp'),
       door_count: teknikNumber(selection.teknik, 'door_count'),
       fuel_type: teknikText(selection.teknik, 'fuel_type'),
-      transmission: teknikText(selection.teknik, 'transmission'),
+      // Vites, künyedeki baskın değer değil kullanıcının seçimidir; paket tek
+      // vitesliyse bu değer künyedeki tek seçenektir.
+      transmission: selection.vites || teknikText(selection.teknik, 'transmission'),
       body_type: teknikText(selection.teknik, 'body_type'),
       drive_type: teknikText(selection.teknik, 'drive_type'),
       damage_record: flow.agirHasar ? 1 : 0,

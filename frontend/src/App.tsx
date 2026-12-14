@@ -9,6 +9,10 @@
 //
 // Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor). Böylece tarayıcı
 // geri/ileri tuşları sorunsuz çalışır ve sayfa yenilendiğinde seçim durur.
+//
+// Üst çubuktaki logoya veya ana sayfadaki "Aracını Değerle" düğmesine basmak
+// **her zaman yeni bir değerleme** başlatır: akış EMPTY_FLOW'a sıfırlanır ve
+// araç seçimi (Marka kolonu) boş açılır; önceki aracın seçimi hatırlanmaz.
 
 import { useCallback, useEffect, useState } from 'react'
 
@@ -59,6 +63,8 @@ export function App() {
   }, [flow.step])
 
   // --- Seçim eylemleri ---------------------------------------------------
+  // Her seçim kendisinden sonraki adımları temizler; ayrıca `vites` de sıfırlanır
+  // çünkü yeni paketin vites seçenekleri farklı olabilir.
   const pickBrand = useCallback((marka: string) => {
     setCalculationError(null)
     setFlow((current) => ({
@@ -68,6 +74,7 @@ export function App() {
       yil: null,
       paket: '',
       teknik: null,
+      vites: '',
       kayitSayisi: 0,
       dusukVeri: false,
       veriSetindeVar: true,
@@ -82,6 +89,7 @@ export function App() {
       yil: null,
       paket: '',
       teknik: null,
+      vites: '',
       kayitSayisi: 0,
       dusukVeri: false,
       veriSetindeVar: true,
@@ -95,6 +103,7 @@ export function App() {
       yil,
       paket: '',
       teknik: null,
+      vites: '',
       kayitSayisi: 0,
       dusukVeri: false,
       veriSetindeVar: true,
@@ -107,6 +116,7 @@ export function App() {
       ...current,
       paket,
       teknik: null,
+      vites: '',
       kayitSayisi: 0,
       dusukVeri: false,
       veriSetindeVar: true,
@@ -120,11 +130,19 @@ export function App() {
       return {
         ...current,
         teknik: specs,
+        // Paket birden fazla vitesle satıldıysa en yaygın olan varsayılan gelir.
+        vites: specs.vites_secenekleri[0] ?? '',
         kayitSayisi: specs.kayit_sayisi,
         dusukVeri: specs.dusuk_veri,
         veriSetindeVar: specs.veri_setinde_var,
       }
     })
+  }, [])
+
+  // Kullanıcı künye kartındaki vites düğmelerinden birini seçtiğinde.
+  const setVites = useCallback((vites: string) => {
+    setCalculationError(null)
+    setFlow((current) => ({ ...current, vites }))
   }, [])
 
   const clearPackage = useCallback(() => {
@@ -133,6 +151,7 @@ export function App() {
       ...current,
       paket: '',
       teknik: null,
+      vites: '',
       kayitSayisi: 0,
       dusukVeri: false,
       veriSetindeVar: true,
@@ -148,9 +167,16 @@ export function App() {
   }, [])
 
   // --- Adım geçişleri ----------------------------------------------------
-  const startFlow = useCallback(() => {
-    goTo(hasVehicle(flow) ? 'kmy' : 'secim')
-  }, [flow, goTo])
+  /**
+   * Yeni değerleme: akış tamamen sıfırlanır ve araç seçimi boş açılır.
+   * Ana sayfadaki "Aracını Değerle" ve üst çubuktaki logo bu yolu kullanır,
+   * böylece önceki değerlemeden kalan seçim asla hatırlanmaz.
+   */
+  const restartFlow = useCallback(() => {
+    setCalculationError(null)
+    setCalculating(false)
+    goTo('secim', EMPTY_FLOW)
+  }, [goTo])
 
   const continueToKm = useCallback(() => {
     if (!hasVehicle(flow)) return
@@ -205,6 +231,7 @@ export function App() {
             onPickYear={pickYear}
             onPickPackage={pickPackage}
             onSpecsLoaded={specsLoaded}
+            onPickTransmission={setVites}
             onClearPackage={clearPackage}
             onContinue={continueToKm}
           />
@@ -225,13 +252,13 @@ export function App() {
         return <ReportPage flow={flow} onEdit={editInformation} />
       case 'anasayfa':
       default:
-        return <HomePage onStart={startFlow} />
+        return <HomePage onStart={restartFlow} />
     }
   }
 
   return (
     <div className="page">
-      <Header step={flow.step} onNavigate={navigateStep} />
+      <Header step={flow.step} onNavigate={navigateStep} onRestart={restartFlow} />
       <main className="main">{renderPage()}</main>
       <Footer
         onNavigate={(step) => {

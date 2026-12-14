@@ -84,6 +84,27 @@ def _dominant(series: pd.Series) -> Any:
     return modes.iloc[0] if not modes.empty else clean.iloc[0]
 
 
+def _vites_secenekleri(selection: pd.DataFrame) -> list[str]:
+    """Bir paketin veri setinde satıldığı vites tiplerini, yaygınlık sırasıyla.
+
+    Aynı donanım paketi hem manuel hem otomatik satılmış olabilir (örn. bir
+    paket iki şanzımanla sunulmuşsa). Arayüz bu listeden seçim düğmeleri
+    üretir ve kullanıcı seçimini tahmine yollar. Liste boşsa (sütun yok ya da
+    tüm değerler eksik) vites alanı arayüzde salt okunur kalır.
+    """
+    if "transmission" not in selection.columns:
+        return []
+    counts = selection["transmission"].dropna().astype(str).str.strip()
+    counts = counts[counts != ""]
+    if counts.empty:
+        return []
+    # value_counts zaten azalan sırada döner; eşitlikte alfabetik sıra
+    # uygulanır ki sonuç deterministik kalsın.
+    frequencies = counts.value_counts()
+    ordered = sorted(frequencies.items(), key=lambda item: (-item[1], item[0]))
+    return [name for name, _count in ordered]
+
+
 def load_ek_katalog() -> dict[str, Any]:
     """Tamamlayıcı katalog dosyasını okur. Dosya yoksa boş yapı döner."""
     if not EK_KATALOG_PATH.exists():
@@ -366,6 +387,7 @@ class CatalogService:
                 "kayit_sayisi": int(len(selection)),
                 "dusuk_veri": int(len(selection)) < LOW_DATA_THRESHOLD,
                 "teknik": teknik,
+                "vites_secenekleri": _vites_secenekleri(selection),
             }
 
         spec = self._ek_model(brand, model)
@@ -377,12 +399,14 @@ class CatalogService:
                     column: self._teknik_kaydi(column, label, paket_spec.get(column))
                     for column, label in TEKNIK_ALANLAR.items()
                 }
+                tek_vites = _text(paket_spec.get("transmission"))
                 return {
                     "bulundu": True,
                     "veri_setinde_var": False,
                     "kayit_sayisi": 0,
                     "dusuk_veri": True,
                     "teknik": teknik,
+                    "vites_secenekleri": [tek_vites] if tek_vites else [],
                 }
 
         return {
@@ -391,6 +415,7 @@ class CatalogService:
             "kayit_sayisi": 0,
             "dusuk_veri": True,
             "teknik": {},
+            "vites_secenekleri": [],
         }
 
     @staticmethod
