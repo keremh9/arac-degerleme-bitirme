@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { App } from './App'
-import { SessionProvider } from './state/session'
 import './styles/index'
 
 const container = document.getElementById('root')
@@ -12,8 +11,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <SessionProvider>
-      <App />
-    </SessionProvider>
+    <App />
   </StrictMode>,
 )

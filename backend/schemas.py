@@ -63,6 +63,63 @@ class PredictionRequest(VehicleInput):
     """`/predict` ve `/explain` istek gövdesi."""
 
     coverage: float | None = Field(default=None, ge=0.5, le=0.99)
+    # Plaka değişikliği istendiğinde gider özetine plaka basım ücreti eklenir.
+    plaka_degisimi: bool = Field(
+        default=False,
+        description="Plaka değişikliği istendiğinde plaka basım ücreti ayrı kalem olarak eklenir.",
+    )
+
+
+class CatalogItem(BaseModel):
+    """Katalog ağacındaki tek bir seçenek (marka, model, yıl veya paket)."""
+
+    ad: str
+    kayit_sayisi: int
+    dusuk_veri: bool
+
+
+class CatalogBrand(CatalogItem):
+    pass
+
+
+class CatalogModel(CatalogItem):
+    # False: model veri setinde hiç yok, yalnızca tamamlayıcı katalogda.
+    veri_setinde_var: bool = True
+
+
+class CatalogYear(CatalogItem):
+    yil: int
+
+
+class CatalogPackage(CatalogItem):
+    veri_setinde_var: bool = True
+
+
+class CatalogList(BaseModel):
+    """Bir katalog seviyesinin yanıtı."""
+
+    seviye: Literal["marka", "model", "yil", "paket"]
+    secim: dict[str, Any]
+    secenekler: list[dict[str, Any]]
+    dusuk_veri_esigi: int
+
+
+class TeknikAlan(BaseModel):
+    """Bir teknik künye alanı (yakıt, vites, kasa, motor hacmi…)."""
+
+    etiket: str
+    deger: Any = None
+    metin: str | None = None
+
+
+class CatalogSpecs(BaseModel):
+    """Seçilen paketin teknik künyesi."""
+
+    bulundu: bool
+    veri_setinde_var: bool
+    kayit_sayisi: int
+    dusuk_veri: bool
+    teknik: dict[str, TeknikAlan] = Field(default_factory=dict)
 
 
 class WhatIfRequest(BaseModel):
@@ -142,6 +199,10 @@ class ValuationOut(BaseModel):
 class PredictionResponse(BaseModel):
     valuation: ValuationOut
     vehicle: dict[str, Any]
+    # 2026 gider ve vergi özeti (noter devir, plaka, MTV, sigorta).
+    gider_ozeti: dict[str, Any] | None = None
+    # Katalogda bu araç gerçekten var mı, kaç kayıtla?
+    katalog: dict[str, Any] | None = None
 
 
 class WhatIfResponse(BaseModel):

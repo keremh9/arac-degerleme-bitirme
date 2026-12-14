@@ -1,0 +1,1235 @@
+{
+  "surum": "2026.1",
+  "aciklama": "TÜBİTAK 2209-A veri setinde hiç kaydı bulunmayan, ancak Türkiye ikinci el pazarında yaygın olan modellerin tamamlayıcı kataloğu. Bu modeller arayüzde kırmızı yıldızla ve 'veri setinde kaydı yok' uyarısıyla gösterilir; tahminleri modelin imputer ve hedef kodlama ortalamasına dayanır, bu yüzden yüksek sapma beklenmelidir. Teknik künye değerleri üretici tarafından yayımlanmış motor/vites/kasa bilgileridir.",
+  "takma_adlar": {
+    "Mercedes-Benz": {
+      "C Serisi": "C",
+      "E Serisi": "E",
+      "A Serisi": "A",
+      "B Serisi": "B",
+      "S Serisi": "S"
+    }
+  },
+
+  "takma_ad_son_eki": {
+    "Mercedes-Benz": ["C", "E", "A", "B", "S"]
+  },
+  "modeller": [
+    {
+      "marka": "Nissan",
+      "model": "Qashqai",
+      "ilk_yil": 2007,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 dCi Tekna Pack",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1461,
+          "engine_power_hp": 110,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2007,
+          "son_yil": 2013
+        },
+        {
+          "ad": "1.5 dCi Visia",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1461,
+          "engine_power_hp": 110,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2007,
+          "son_yil": 2013
+        },
+        {
+          "ad": "1.6 dCi Tekna",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2021
+        },
+        {
+          "ad": "1.3 DIG-T Tekna",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1332,
+          "engine_power_hp": 158,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2021,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.6 Visia",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 115,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2007,
+          "son_yil": 2013
+        }
+      ]
+    },
+    {
+      "marka": "Nissan",
+      "model": "Juke",
+      "ilk_yil": 2011,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 dCi Tekna",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1461,
+          "engine_power_hp": 110,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2011,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.6 Visia",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 94,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2011,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.0 DIG-T Tekna",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 999,
+          "engine_power_hp": 117,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Nissan",
+      "model": "X-Trail",
+      "ilk_yil": 2007,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.0 dCi Tekna",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1995,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2007,
+          "son_yil": 2013
+        },
+        {
+          "ad": "1.6 dCi Tekna",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2021
+        },
+        {
+          "ad": "2.5 CVT Platinum",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 2488,
+          "engine_power_hp": 170,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2014,
+          "son_yil": 2021
+        }
+      ]
+    },
+    {
+      "marka": "Renault",
+      "model": "Captur",
+      "ilk_yil": 2013,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 dCi Icon",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1461,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2019
+        },
+        {
+          "ad": "0.9 TCe Touch",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 898,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.3 TCe Icon EDC",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1332,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Renault",
+      "model": "Kangoo",
+      "ilk_yil": 2003,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 dCi Extreme",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1461,
+          "engine_power_hp": 85,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2003,
+          "son_yil": 2020
+        },
+        {
+          "ad": "1.5 dCi Joy",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1461,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2008,
+          "son_yil": 2020
+        },
+        {
+          "ad": "1.6 16V Authentique",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1598,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2003,
+          "son_yil": 2008
+        }
+      ]
+    },
+    {
+      "marka": "Fiat",
+      "model": "Doblo",
+      "ilk_yil": 2004,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 Multijet Safeline",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1598,
+          "engine_power_hp": 105,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2022
+        },
+        {
+          "ad": "1.3 Multijet Easy",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1248,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2006,
+          "son_yil": 2022
+        },
+        {
+          "ad": "1.4 Fire Active",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1368,
+          "engine_power_hp": 77,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2004,
+          "son_yil": 2010
+        }
+      ]
+    },
+    {
+      "marka": "Volkswagen",
+      "model": "Tiguan",
+      "ilk_yil": 2008,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 TDI Comfortline",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 115,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2016,
+          "son_yil": 2023
+        },
+        {
+          "ad": "2.0 TDI Highline DSG",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1968,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2008,
+          "son_yil": 2023
+        },
+        {
+          "ad": "1.4 TSI Trendline",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1395,
+          "engine_power_hp": 125,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2008,
+          "son_yil": 2016
+        },
+        {
+          "ad": "1.5 TSI Elegance DSG",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1498,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2024,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Volkswagen",
+      "model": "Caddy",
+      "ilk_yil": 2004,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 TDI Trendline",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1598,
+          "engine_power_hp": 102,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2020
+        },
+        {
+          "ad": "2.0 TDI Comfortline DSG",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "MPV",
+          "engine_cc": 1968,
+          "engine_power_hp": 122,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2020
+        },
+        {
+          "ad": "1.4 TSI Trendline",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1395,
+          "engine_power_hp": 125,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2015,
+          "son_yil": 2020
+        }
+      ]
+    },
+    {
+      "marka": "Ford",
+      "model": "Courier",
+      "ilk_yil": 2014,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 TDCi Trend",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 100,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2023
+        },
+        {
+          "ad": "1.5 TDCi Titanium",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 100,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2023
+        },
+        {
+          "ad": "1.0 EcoBoost Trend",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 998,
+          "engine_power_hp": 100,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2023
+        }
+      ]
+    },
+    {
+      "marka": "Ford",
+      "model": "Connect",
+      "ilk_yil": 2003,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.8 TDCi Trend",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1753,
+          "engine_power_hp": 90,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2003,
+          "son_yil": 2013
+        },
+        {
+          "ad": "1.5 TDCi Trend",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 100,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2023
+        },
+        {
+          "ad": "1.5 EcoBlue Titanium",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 120,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2014,
+          "son_yil": 2023
+        }
+      ]
+    },
+    {
+      "marka": "Opel",
+      "model": "Mokka",
+      "ilk_yil": 2013,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 CDTI Cosmo",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 136,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.4 Turbo Enjoy",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1364,
+          "engine_power_hp": 140,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.2 Turbo Elegance",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1199,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2021,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Toyota",
+      "model": "C-HR",
+      "ilk_yil": 2016,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.8 Hybrid Flame X-Pack",
+          "fuel_type": "Hibrit",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1798,
+          "engine_power_hp": 122,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2017,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.2 Turbo Diamond",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1197,
+          "engine_power_hp": 116,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2017,
+          "son_yil": 2019
+        },
+        {
+          "ad": "2.0 Hybrid Dream",
+          "fuel_type": "Hibrit",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1987,
+          "engine_power_hp": 184,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Toyota",
+      "model": "RAV4",
+      "ilk_yil": 2006,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.0 D-4D Elegant",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1988,
+          "engine_power_hp": 143,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2006,
+          "son_yil": 2012
+        },
+        {
+          "ad": "2.5 Hybrid Premium",
+          "fuel_type": "Hibrit",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 2487,
+          "engine_power_hp": 197,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        },
+        {
+          "ad": "2.0 Advance",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1987,
+          "engine_power_hp": 173,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Toyota",
+      "model": "Hilux",
+      "ilk_yil": 2006,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.5 D-4D 4x4 Adventure",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "Pickup",
+          "engine_cc": 2494,
+          "engine_power_hp": 144,
+          "door_count": 4,
+          "drive_type": "4x4",
+          "ilk_yil": 2006,
+          "son_yil": 2015
+        },
+        {
+          "ad": "2.4 D-4D 4x4 Comfort",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "Pickup",
+          "engine_cc": 2393,
+          "engine_power_hp": 150,
+          "door_count": 4,
+          "drive_type": "4x4",
+          "ilk_yil": 2016,
+          "son_yil": 2026
+        },
+        {
+          "ad": "2.7 4x4 Comfort",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "Pickup",
+          "engine_cc": 2694,
+          "engine_power_hp": 166,
+          "door_count": 4,
+          "drive_type": "4x4",
+          "ilk_yil": 2016,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Peugeot",
+      "model": "2008",
+      "ilk_yil": 2013,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 e-HDi Allure",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1560,
+          "engine_power_hp": 92,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2016
+        },
+        {
+          "ad": "1.2 PureTech GT Line",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1199,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2017,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.5 BlueHDi Allure",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1499,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Peugeot",
+      "model": "3008",
+      "ilk_yil": 2009,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 e-HDi Allure",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1560,
+          "engine_power_hp": 115,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2009,
+          "son_yil": 2016
+        },
+        {
+          "ad": "1.2 PureTech GT Line",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1199,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2017,
+          "son_yil": 2026
+        },
+        {
+          "ad": "2.0 BlueHDi GT",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1997,
+          "engine_power_hp": 177,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2017,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Peugeot",
+      "model": "Partner",
+      "ilk_yil": 2008,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 HDi Tepee",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1560,
+          "engine_power_hp": 90,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2008,
+          "son_yil": 2018
+        },
+        {
+          "ad": "1.5 BlueHDi Tepee Allure",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Citroen",
+      "model": "Berlingo",
+      "ilk_yil": 2008,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 HDi Confort",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1560,
+          "engine_power_hp": 92,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2008,
+          "son_yil": 2018
+        },
+        {
+          "ad": "1.5 BlueHDi Shine",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "MPV",
+          "engine_cc": 1499,
+          "engine_power_hp": 130,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Hyundai",
+      "model": "Tucson",
+      "ilk_yil": 2005,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 CRDi Style",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 136,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2015,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.6 T-GDI Elite",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2015,
+          "son_yil": 2026
+        },
+        {
+          "ad": "2.0 CRDi 4x4 Prime",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1995,
+          "engine_power_hp": 184,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2005,
+          "son_yil": 2015
+        }
+      ]
+    },
+    {
+      "marka": "Hyundai",
+      "model": "ix35",
+      "ilk_yil": 2010,
+      "son_yil": 2015,
+      "paketler": [
+        {
+          "ad": "1.6 GDI Style",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1591,
+          "engine_power_hp": 135,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2015
+        },
+        {
+          "ad": "2.0 CRDi Elite",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1995,
+          "engine_power_hp": 184,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2010,
+          "son_yil": 2015
+        }
+      ]
+    },
+    {
+      "marka": "Kia",
+      "model": "Sportage",
+      "ilk_yil": 2010,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 GDI Comfort",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1591,
+          "engine_power_hp": 135,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2011,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.7 CRDi Prestige",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1685,
+          "engine_power_hp": 115,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2011,
+          "son_yil": 2015
+        },
+        {
+          "ad": "1.6 CRDi Prestige",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 136,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2016,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Skoda",
+      "model": "Superb",
+      "ilk_yil": 2008,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 TDI Elegance",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "Sedan",
+          "engine_cc": 1598,
+          "engine_power_hp": 120,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2009,
+          "son_yil": 2015
+        },
+        {
+          "ad": "2.0 TDI Prestige DSG",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "Sedan",
+          "engine_cc": 1968,
+          "engine_power_hp": 190,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2009,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.5 TSI Premium DSG",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "Sedan",
+          "engine_cc": 1498,
+          "engine_power_hp": 150,
+          "door_count": 4,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Honda",
+      "model": "CR-V",
+      "ilk_yil": 2007,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.2 i-DTEC Elegance",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 2199,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2007,
+          "son_yil": 2013
+        },
+        {
+          "ad": "1.6 i-DTEC Comfort",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1597,
+          "engine_power_hp": 120,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2013,
+          "son_yil": 2018
+        },
+        {
+          "ad": "2.0 Hybrid Executive",
+          "fuel_type": "Hibrit",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1993,
+          "engine_power_hp": 184,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Seat",
+      "model": "Ateca",
+      "ilk_yil": 2016,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 TDI Style",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1598,
+          "engine_power_hp": 115,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2016,
+          "son_yil": 2020
+        },
+        {
+          "ad": "1.5 TSI Xcellence DSG",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1498,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2016,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Mitsubishi",
+      "model": "L200",
+      "ilk_yil": 2006,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.5 DI-D 4x4 Intense",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "Pickup",
+          "engine_cc": 2477,
+          "engine_power_hp": 136,
+          "door_count": 4,
+          "drive_type": "4x4",
+          "ilk_yil": 2006,
+          "son_yil": 2015
+        },
+        {
+          "ad": "2.4 DI-D 4x4 Instyle",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "Pickup",
+          "engine_cc": 2442,
+          "engine_power_hp": 154,
+          "door_count": 4,
+          "drive_type": "4x4",
+          "ilk_yil": 2015,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Mitsubishi",
+      "model": "ASX",
+      "ilk_yil": 2010,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 MIVEC Invite",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1590,
+          "engine_power_hp": 117,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2026
+        },
+        {
+          "ad": "1.8 DI-D Intense",
+          "fuel_type": "Dizel",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1798,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2010,
+          "son_yil": 2016
+        }
+      ]
+    },
+    {
+      "marka": "Suzuki",
+      "model": "Vitara",
+      "ilk_yil": 2015,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.6 GL+ AllGrip",
+          "fuel_type": "Benzin",
+          "transmission": "Manuel",
+          "body_type": "SUV",
+          "engine_cc": 1586,
+          "engine_power_hp": 117,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2015,
+          "son_yil": 2019
+        },
+        {
+          "ad": "1.4 Boosterjet GLX",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1373,
+          "engine_power_hp": 140,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2019,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Volvo",
+      "model": "XC60",
+      "ilk_yil": 2009,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "2.0 D4 Momentum",
+          "fuel_type": "Dizel",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1969,
+          "engine_power_hp": 190,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2013,
+          "son_yil": 2019
+        },
+        {
+          "ad": "2.0 T5 Inscription",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1969,
+          "engine_power_hp": 254,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2013,
+          "son_yil": 2021
+        },
+        {
+          "ad": "B4 Mild Hybrid Momentum",
+          "fuel_type": "Hibrit",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1969,
+          "engine_power_hp": 197,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        }
+      ]
+    },
+    {
+      "marka": "Cupra",
+      "model": "Formentor",
+      "ilk_yil": 2020,
+      "son_yil": 2026,
+      "paketler": [
+        {
+          "ad": "1.5 TSI VZ",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1498,
+          "engine_power_hp": 150,
+          "door_count": 5,
+          "drive_type": "Önden Çekişli",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        },
+        {
+          "ad": "2.0 TSI 4Drive VZ",
+          "fuel_type": "Benzin",
+          "transmission": "Otomatik",
+          "body_type": "SUV",
+          "engine_cc": 1984,
+          "engine_power_hp": 310,
+          "door_count": 5,
+          "drive_type": "4x4",
+          "ilk_yil": 2020,
+          "son_yil": 2026
+        }
+      ]
+    }
+  ]
+}

@@ -7,8 +7,7 @@ import logoUrl from '../assets/logo.png'
 // ---------------------------------------------------------------------------
 // Logo
 // ---------------------------------------------------------------------------
-// Tek kullanım: üst çubuk. Oran korunur, renk değiştirilmez; hap biçimli
-// yuvarlaklık yalnızca logonun kendi görselinde vardır.
+// Tek kullanım: üst çubuk. Oran korunur, renk değiştirilmez.
 export function Logo({ alt = 'Araç Değer' }: { alt?: string }) {
   return <img src={logoUrl} alt={alt} />
 }
@@ -49,9 +48,8 @@ export function SkeletonBlock({ label = 'Yükleniyor' }: { label?: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Durum kutuları: boş ve hata
+// Durum kutuları
 // ---------------------------------------------------------------------------
-// Boş durum: tek cümle + tek eylem. Hata durumu: ne olduğu ve ne yapılacağı.
 export function EmptyState({
   title,
   children,
@@ -70,6 +68,7 @@ export function EmptyState({
   )
 }
 
+// Hata durumu: ne olduğu ve ne yapılacağı. Sonsuz iskelette takılmaz.
 export function ErrorState({
   title = 'İşlem tamamlanamadı',
   children,
@@ -89,25 +88,16 @@ export function ErrorState({
 }
 
 // ---------------------------------------------------------------------------
-// Etiketler
-// ---------------------------------------------------------------------------
-export function DealTag({ threshold }: { threshold?: number }) {
-  return (
-    <span className="tag tag-deal" title="İstenen fiyat model tahmininin altında">
-      Fırsat{threshold !== undefined ? ` · %${Math.abs(Math.round(threshold))} altı` : ''}
-    </span>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Bölüm başlığı
 // ---------------------------------------------------------------------------
-export function SectionHead({
+export function SectionHeading({
+  eyebrow,
   title,
   note,
   actions,
   id,
 }: {
+  eyebrow?: string
   title: string
   note?: string
   actions?: ReactNode
@@ -116,7 +106,10 @@ export function SectionHead({
   return (
     <div className="section-head">
       <div>
-        <h2 id={id}>{title}</h2>
+        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
+        <h2 id={id} className="section-title">
+          {title}
+        </h2>
         {note ? <p className="section-note">{note}</p> : null}
       </div>
       {actions}

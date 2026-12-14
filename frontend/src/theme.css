@@ -1,10 +1,15 @@
 /* ===========================================================================
-   Araç Değer — tasarım belirteçleri
+   Araç Değer — tasarım belirteçleri (Faz 1)
    ---------------------------------------------------------------------------
-   Kurumsal ve sade: açık gri-mavi zemin, beyaz kartlar, koyu lacivert metin,
-   kehribar vurgu. Tek font ailesi (Inter) — serif başlık yok.
+   Kurumsal finans/ekspertiz ürünü kimliği:
 
-   Yasak: gradyan, neon parlama, dekoratif emoji, ağır gölge, mor/indigo.
+   * Zemin  : açık gri (#F8FAFC), kart beyaz (#FFFFFF)
+   * Metin  : koyu lacivert/antrasit (#0F172A)
+   * Vurgu  : kehribar/altın sarısı (#D97706)
+   * Çerçeve: ince ve keskin — 1px solid #E2E8F0
+
+   Tipografi: yalnızca Inter. Başka font ailesi yüklenmez.
+   Tüm sayısal değerlerde tabular-nums zorunludur.
    =========================================================================== */
 
 :root {
@@ -13,18 +18,13 @@
   /* --- Zemin ve yüzeyler ------------------------------------------------ */
   --ground: #f8fafc;
   --ground-deep: #f1f5f9;
-
   --panel: #ffffff;
-  --panel-raised: #ffffff;
   --panel-sunken: #f8fafc;
-  --panel-hover: #f8fafc;
 
-  /* --- Çizgiler --------------------------------------------------------- */
+  /* --- Çerçeve: ince ve keskin ------------------------------------------ */
   --line: #e2e8f0;
-  --line-soft: #eef2f7;
-  /* Dekoratif ayırıcı. */
   --line-strong: #cbd5e1;
-  /* Form denetimi sınırı: zemin üzerinde 3,2:1, beyazda 3,4:1 (WCAG 1.4.11). */
+  /* Form denetimi sınırı: zeminde 3,2:1, beyazda 3,4:1 (WCAG 1.4.11). */
   --control-line: #7d8da3;
 
   /* --- Metin ------------------------------------------------------------ */
@@ -35,47 +35,49 @@
   --ink-inverse: #ffffff;
 
   /* --- Marka: kehribar -------------------------------------------------- */
-  /* --brand: çizgi, odak halkası ve büyük metin; beyaz metinle 3,1:1. */
+  /* --brand: çizgi, vurgu, büyük metin. */
   --brand: #d97706;
   /* --brand-strong: düğme dolgusu; beyaz metinle 4,6:1 (WCAG AA). */
   --brand-strong: #b45309;
   --brand-deep: #92400e;
   --brand-wash: #fef6e7;
   --brand-line: #fadfa8;
-  --on-brand: #ffffff;
+
+  /* --- Lacivert hero ---------------------------------------------------- */
+  --navy: #0f172a;
+  --navy-soft: #1e293b;
+  --navy-muted: #94a3b8;
+  --navy-line: #334155;
 
   /* --- Durum ------------------------------------------------------------ */
-  /* Mat zümrüt: piyasa altı fırsat ilanları. */
-  --deal: #1c6b46;
-  --deal-wash: #e8f4ed;
-  --deal-line: #bfdfcd;
+  /* SHAP: fiyatı artıran katkı yeşil, azaltan katkı kırmızı. */
+  --positive: #15803d;
+  --positive-wash: #f0fdf4;
+  --positive-line: #bbf7d0;
 
-  --over: #a6382a;
-  --over-wash: #fbedeb;
-  --over-line: #edc9c3;
+  --negative: #b91c1c;
+  --negative-wash: #fef2f2;
+  --negative-line: #fecaca;
 
   /* --- Tipografi -------------------------------------------------------- */
-  /* Tek aile: başlık, gövde, tablo, düğme. Serif yok. */
-  --font-display: 'Inter Variable', 'Inter', 'Segoe UI', sans-serif;
-  --font-body: 'Inter Variable', 'Inter', 'Segoe UI', sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --text-2xs: 0.75rem; /* 12px */
-  --text-xs: 0.8125rem; /* 13px */
-  --text-sm: 0.875rem; /* 14px */
-  --text-base: 0.9375rem; /* 15px */
-  --text-md: 1.0625rem; /* 17px */
-  --text-lg: 1.25rem; /* 20px */
-  --text-xl: 1.5rem; /* 24px */
-  --text-2xl: 1.875rem; /* 30px */
-  --text-3xl: 2.25rem; /* 36px */
-  --text-4xl: 2.75rem; /* 44px */
+  --text-2xs: 0.75rem;   /* 12px */
+  --text-xs: 0.8125rem;  /* 13px */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 0.9375rem;/* 15px */
+  --text-md: 1.0625rem;  /* 17px */
+  --text-lg: 1.25rem;    /* 20px */
+  --text-xl: 1.5rem;     /* 24px */
+  --text-2xl: 1.875rem;  /* 30px */
+  --text-3xl: 2.25rem;   /* 36px */
+  --text-4xl: 3rem;      /* 48px */
 
   --leading-tight: 1.2;
   --leading-snug: 1.35;
   --leading-normal: 1.55;
 
-  --tracking-caps: 0.06em;
+  --tracking-caps: 0.08em;
   --tracking-tight: -0.011em;
   --tracking-display: -0.022em;
 
@@ -95,53 +97,30 @@
   --space-8: 56px;
   --space-9: 72px;
   --space-10: 96px;
-  --space-11: 128px;
 
-  /* --- Köşe yarıçapı ---------------------------------------------------- */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* --- Köşe yarıçapı: keskin, kurumsal ---------------------------------- */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
   --radius-pill: 999px;
 
-  /* --- Çizgi ------------------------------------------------------------ */
-  --border-hairline: 1px;
-  --border-strong: 2px;
-
-  /* --- Gölge: hafif ve nötr --------------------------------------------- */
+  /* --- Gölge: neredeyse yok; kartlar çerçeveyle ayrışır ------------------ */
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 2px 8px rgba(15, 23, 42, 0.07);
-  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.1);
-  --shadow-brand: 0 2px 8px rgba(217, 119, 6, 0.24);
 
   /* --- Hareket ---------------------------------------------------------- */
   --duration-fast: 120ms;
   --duration-base: 180ms;
-  --duration-slow: 280ms;
   --ease-out: cubic-bezier(0.22, 0.68, 0.28, 1);
-  --ease-spring: cubic-bezier(0.34, 1.2, 0.5, 1);
 
   /* --- Yerleşim --------------------------------------------------------- */
-  --page-max: 1280px;
+  --page-max: 1240px;
   --page-gutter: var(--space-5);
-  --header-height: 64px;
-  --sidebar-width: 240px;
-  --control-height: 40px;
-  --control-height-sm: 32px;
-  --control-height-lg: 46px;
+  --header-height: 68px;
+  --control-height: 44px;
+  --control-height-sm: 34px;
   --focus-width: 2px;
   --focus-offset: 2px;
-
-  /* --- Bileşen ölçüleri ------------------------------------------------- */
-  --logo-height: 32px;
-  --icon-sm: 16px;
-  --icon-md: 20px;
-  --bar-height: 8px;
-  --dialog-width: 520px;
-  --card-image-height: 176px;
-  --overlay: rgba(15, 23, 42, 0.48);
-  --skeleton-duration: 1400ms;
 }
 
 /* ===========================================================================
@@ -156,7 +135,6 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  font-family: var(--font-body);
   background: var(--ground);
 }
 
@@ -164,7 +142,7 @@ body {
   margin: 0;
   background: var(--ground);
   color: var(--ink);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   -webkit-font-smoothing: antialiased;
@@ -176,7 +154,7 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
@@ -188,15 +166,12 @@ p {
 }
 
 ul,
-ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+ol,
 dl,
 dd {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 button,
@@ -217,7 +192,7 @@ svg {
 }
 
 /* Odak halkası: her yerde görünür. */
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: var(--focus-width) solid var(--brand);
   outline-offset: var(--focus-offset);
   border-radius: var(--radius-sm);
@@ -233,22 +208,18 @@ svg {
 }
 
 /* ===========================================================================
-   Yardımcı sınıflar
+   Tipografi: sayılar her zaman tabular
    =========================================================================== */
 
+/* Tüm fiyat, kilometre, vergi ve oran sayıları bu sınıfla yazılır. */
 .num,
-.price {
+.price,
+.tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
 
-.price {
-  text-align: right;
-  white-space: nowrap;
-}
-
 .eyebrow {
-  font-family: var(--font-body);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-caps);

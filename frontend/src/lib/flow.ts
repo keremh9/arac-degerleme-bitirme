@@ -1,0 +1,110 @@
+// Değerleme akışının adımları ve sayfalar arası taşınan seçim durumu.
+//
+// Akış dört sayfadır:
+//
+//   anasayfa → açılış ve piyasa nabzı
+//   secim    → Araç Seçim (Marka → Model → Yıl → Paket kolonları)
+//   kmy      → Kilometre ve ağır hasar
+//   rapor    → Sonuç ve analiz raporu
+//
+// Seçimler uygulama durumunda tutulur, adres çubuğuna hash olarak yazılır.
+// Böylece tarayıcı geri tuşu sayfalar arasında sorunsuz çalışır ve sayfa
+// yenilendiğinde seçim kaybolmaz.
+
+import type { CatalogSpecs, VehicleSelection } from '../api/types'
+
+export type Step = 'anasayfa' | 'secim' | 'kmy' | 'rapor'
+
+export const STEPS: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor']
+
+// Kilometre kaydırma çubuğu: 0–400.000 km, 5.000 km adım.
+export const KM_MIN = 0
+export const KM_MAX = 400_000
+export const KM_STEP = 5_000
+
+// Hazır kilometre kısayolları (kaydırma çubuğunun yanında).
+export const KM_PRESETS = [0, 50_000, 100_000, 150_000, 200_000, 300_000]
+
+export interface FlowState {
+  step: Step
+  // Katalog seçimi
+  marka: string
+  model: string
+  yil: number | null
+  paket: string
+  // Paket künyesi (yakıt, vites, kasa, motor hacmi)
+  teknik: CatalogSpecs | null
+  kayitSayisi: number
+  dusukVeri: boolean
+  veriSetindeVar: boolean
+  // Kilometre ve hasar
+  km: number
+  agirHasar: boolean
+}
+
+export const EMPTY_FLOW: FlowState = {
+  step: 'anasayfa',
+  marka: '',
+  model: '',
+  yil: null,
+  paket: '',
+  teknik: null,
+  kayitSayisi: 0,
+  dusukVeri: false,
+  veriSetindeVar: true,
+  km: 100_000,
+  agirHasar: false,
+}
+
+/** Akışta araç seçiminin tamamlanmış olup olmadığı. */
+export function hasVehicle(state: FlowState): boolean {
+  return Boolean(state.marka && state.model && state.yil && state.paket)
+}
+
+/** Hash'ten adımı okur: "#/secim" gibi. Bilinmeyen değer anasayfa sayılır. */
+export function stepFromHash(hash: string): Step {
+  const clean = hash.replace(/^#\/?/, '').trim()
+  return (STEPS as string[]).includes(clean) ? (clean as Step) : 'anasayfa'
+}
+
+export function hashForStep(step: Step): string {
+  return step === 'anasayfa' ? '#/' : `#/${step}`
+}
+
+/**
+ * Katalog seçimini API gövdesine çevirir.
+ *
+ * Teknik alanlar (yakıt, vites, kasa, motor hacmi, güç, kapı) paketten gelir;
+ * araç kimliği ve yıl kullanıcının seçimidir. Renk, şehir ve satıcı tipi
+ * Faz 1 akışında sorulmaz — model bunları "bilinmiyor" olarak impute eder,
+ * bu yüzden gönderilmez.
+ */
+export function toSelection(state: FlowState): VehicleSelection | null {
+  if (!hasVehicle(state) || state.yil === null) return null
+  return {
+    marka: state.marka,
+    model: state.model,
+    yil: state.yil,
+    paket: state.paket,
+    teknik: state.teknik,
+    kayitSayisi: state.kayitSayisi,
+    dusukVeri: state.dusukVeri,
+    veriSetindeVar: state.veriSetindeVar,
+  }
+}
+
+/** Teknik künyeden sayısal alanı okur; yoksa null. */
+export function teknikNumber(specs: CatalogSpecs | null, key: string): number | null {
+  const alan = specs?.teknik?.[key]
+  if (!alan || alan.deger === null || alan.deger === undefined) return null
+  const value = Number(alan.deger)
+  return Number.isFinite(value) ? value : null
+}
+
+/** Teknik künyeden metin alanını okur; yoksa null. */
+export function teknikText(specs: CatalogSpecs | null, key: string): string | null {
+  const alan = specs?.teknik?.[key]
+  if (!alan || alan.deger === null || alan.deger === undefined) return null
+  const value = String(alan.deger).trim()
+  return value || null
+}

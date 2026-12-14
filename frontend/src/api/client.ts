@@ -1,79 +1,45 @@
-// API çağrılarının tek çıkış noktası: adres birleştirme, JWT taşıma ve hata
-// çevirisi burada yapılır. Bileşenler fetch'i doğrudan çağırmaz.
+// API çağrılarının tek çıkış noktası: adres birleştirme ve hata çevirisi.
+//
+// Bu fazda üyelik, ilan ve favori uç noktaları arayüzden çağrılmaz; backend'de
+// kodları durur (Faz 2'de üyelikle birlikte bağlanacak). Arayüz yalnızca
+// değerleme, katalog, emsal ve piyasa uç noktalarını kullanır.
 
-import type { User } from './types'
+import type {
+  CatalogList,
+  CatalogQuery,
+  CatalogSpecs,
+  CatalogSpecsQuery,
+  ComparableResponse,
+  Explanation,
+  GiderOzeti,
+  MarketTrends,
+  PredictionResponse,
+  PredictBody,
+} from './types'
 
 // Geliştirme sunucusunda Vite proxy'si `/api` önekini kırpıp FastAPI'ye
 // yönlendirir. Üretimde tersine vekil aynı işi yapar; farklı bir adres
 // gerekiyorsa VITE_API_BASE_URL ile verilir.
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '/api'
 
-const TOKEN_KEY = 'arac-deger.token'
-const USER_KEY = 'arac-deger.user'
-
-// ---------------------------------------------------------------------------
-// Oturum saklama
-// ---------------------------------------------------------------------------
-// localStorage kapalı olabilir (gizli pencere, katı çerez politikası); bu
-// durumda okuma/yazma sessizce başarısız olur ve uygulama ziyaretçi olarak
-// çalışmaya devam eder.
-
-export function readToken(): string | null {
-  try {
-    return window.localStorage.getItem(TOKEN_KEY)
-  } catch {
-    return null
-  }
-}
-
-export function readStoredUser(): User | null {
-  try {
-    const raw = window.localStorage.getItem(USER_KEY)
-    return raw ? (JSON.parse(raw) as User) : null
-  } catch {
-    return null
-  }
-}
-
-export function storeSession(token: string, user: User): void {
-  try {
-    window.localStorage.setItem(TOKEN_KEY, token)
-    window.localStorage.setItem(USER_KEY, JSON.stringify(user))
-  } catch {
-    // Saklanamadıysa oturum yalnızca bu sekmede yaşar.
-  }
-}
-
-export function clearSession(): void {
-  try {
-    window.localStorage.removeItem(TOKEN_KEY)
-    window.localStorage.removeItem(USER_KEY)
-  } catch {
-    // yoksay
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Hata tipi
 // ---------------------------------------------------------------------------
+// API'den gelen doğrulama mesajları Türkçe ve kullanıcıya gösterilebilir;
+// ağ/sunucu hatalarında daha anlaşılır bir metin üretilir.
 export class ApiError extends TypeError {
   readonly status: number
   readonly detail: unknown
 
-  constructor(message: string, status: number, detail?: unknown) {
+  constructor(message: string, status: number, detail: unknown = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.detail = detail
   }
-
-  get isAuthError(): boolean {
-    return this.status === 401
-  }
 }
 
-// Doğrulama hatalarında FastAPI alan adı döndürür; kullanıcıya Türkçe
-// etiketle gösterilir.
+// Pydantic doğrulama hatalarında alan adlarını Türkçe etikete çevirir.
 const FIELD_LABELS: Record<string, string> = {
   brand: 'Marka',
   model: 'Model',
@@ -82,21 +48,16 @@ const FIELD_LABELS: Record<string, string> = {
   engine_cc: 'Motor hacmi',
   engine_power_hp: 'Motor gücü',
   door_count: 'Kapı sayısı',
-  equipment: 'Donanım',
+  equipment: 'Paket',
   fuel_type: 'Yakıt tipi',
   transmission: 'Vites',
   body_type: 'Kasa tipi',
-  color: 'Renk',
-  city: 'Şehir',
-  seller_type: 'Satıcı tipi',
-  drive_type: 'Çekiş tipi',
   damage_record: 'Ağır hasar kaydı',
-  damage_unspecified: 'Hasar bilgisi',
-  asking_price: 'İstenen fiyat',
-  email: 'E-posta',
-  password: 'Şifre',
-  full_name: 'Ad soyad',
-  id_token: 'Google belirteci',
+  coverage: 'Güven aralığı',
+  plaka_degisimi: 'Plaka değişimi',
+  marka: 'Marka',
+  yil: 'Yıl',
+  seviye: 'Seviye',
 }
 
 interface ValidationItem {
@@ -113,6 +74,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     detail = null
   }
 
+  // Dizgi detay doğrudan kullanıcıya gösterilebilir (örn. 422 katalog hatası).
   if (typeof detail === 'string' && detail.trim()) {
     return new ApiError(detail, response.status, detail)
   }
@@ -121,7 +83,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     const parts: string[] = []
     for (const raw of detail as ValidationItem[]) {
       const field = Array.isArray(raw.loc) ? raw.loc[raw.loc.length - 1] : undefined
-      const label = typeof field === 'string' ? FIELD_LABELS[field] ?? field : null
+      const label = typeof field === 'string' ? (FIELD_LABELS[field] ?? field) : null
       const message = typeof raw.msg === 'string' ? raw.msg : 'geçersiz değer'
       parts.push(label ? `${label}: ${message}` : message)
     }
@@ -132,11 +94,11 @@ async function toApiError(response: Response): Promise<ApiError> {
     )
   }
 
-  if (response.status === 401) {
-    return new ApiError('Oturum geçersiz veya süresi dolmuş. Yeniden giriş yapın.', 401)
-  }
-  if (response.status === 403) {
-    return new ApiError('Bu işlem için yetkiniz yok.', 403)
+  if (response.status === 422) {
+    return new ApiError(
+      'Seçilen araç doğrulanamadı. Marka, model ve yıl bilgisini katalogdan yeniden seçin.',
+      422,
+    )
   }
   if (response.status === 404) {
     return new ApiError('İstenen kayıt bulunamadı.', 404)
@@ -157,24 +119,17 @@ async function toApiError(response: Response): Promise<ApiError> {
 // Temel istek
 // ---------------------------------------------------------------------------
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST'
   body?: unknown
-  auth?: boolean
   signal?: AbortSignal
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = false, signal } = options
+  const { method = 'GET', body, signal } = options
 
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
-  }
-  if (auth) {
-    const token = readToken()
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
   }
 
   let response: Response
@@ -219,4 +174,37 @@ export function query(params: Record<string, string | number | boolean | undefin
   }
   const text = search.toString()
   return text ? `?${text}` : ''
+}
+
+// --- Değerleme -------------------------------------------------------------
+export const valuationApi = {
+  predict: (body: PredictBody, signal?: AbortSignal) =>
+    request<PredictionResponse>('/predict', { method: 'POST', body, signal }),
+
+  explain: (body: PredictBody, signal?: AbortSignal) =>
+    request<Explanation>('/explain', { method: 'POST', body, signal }),
+
+  // Değerlemeyi yeniden yapmadan yalnızca gider özetini günceller
+  // (plaka değişimi gibi bir seçim değiştiğinde kullanılır).
+  expenses: (body: PredictBody, signal?: AbortSignal) =>
+    request<GiderOzeti>('/expenses', { method: 'POST', body, signal }),
+
+  comparables: (
+    params: { brand: string; model: string; model_year: number; km: number; limit?: number },
+    signal?: AbortSignal,
+  ) => request<ComparableResponse>(`/comparables${query(params)}`, { signal }),
+}
+
+// --- Katalog ---------------------------------------------------------------
+export const catalogApi = {
+  list: (params: CatalogQuery, signal?: AbortSignal) =>
+    request<CatalogList>(`/catalog${query(params)}`, { signal }),
+
+  specs: (params: CatalogSpecsQuery, signal?: AbortSignal) =>
+    request<CatalogSpecs>(`/catalog/specs${query(params)}`, { signal }),
+}
+
+// --- Piyasa ----------------------------------------------------------------
+export const marketApi = {
+  trends: (signal?: AbortSignal) => request<MarketTrends>('/market-trends', { signal }),
 }

@@ -1,245 +1,243 @@
-// Uygulama kabuğu ve sayfa yönlendirmesi.
+// Uygulama kabuğu ve adım yönlendirmesi.
 //
-// Her ana işlev kendi görünümünde açılır; aynı anda ekranda hem değerleme,
-// hem ilan verme, hem vitrin görünmez:
+// Akış dört sayfadır ve seçimler sayfalar arasında korunur:
 //
-//   vitrin        → ana sayfa, ilan listesi + sol filtre menüsü
-//   degerle       → Araç Değerle (form solda, rapor sağda, sekmeli)
-//   ilan-ver      → İlan Ver (form solda, fiyat koçu sağda)
-//   kaydedilenler → Kaydettiklerim
-//   karsilastir   → seçilen 2–3 ilanın karşılaştırması
+//   anasayfa → açılış ve piyasa nabzı
+//   secim    → Marka → Model → Yıl → Paket kolonları
+//   kmy      → Kilometre ve ağır hasar
+//   rapor    → Sonuç ve analiz raporu
 //
-// Giriş paneli katman olarak açılır; giriş gerektiren eylem bekletilir.
+// Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor). Böylece tarayıcı
+// geri/ileri tuşları sorunsuz çalışır ve sayfa yenilendiğinde seçim durur.
 
 import { useCallback, useEffect, useState } from 'react'
 
-import { savedApi } from './api/endpoints'
-import type { ListingWithMeta } from './api/types'
-import { AuthPanel } from './components/AuthPanel'
-import { CompareScreen } from './components/CompareScreen'
-import { COMPARE_LIMIT, CompareTray } from './components/CompareTray'
-import { CreateListingPage } from './components/CreateListingPage'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
-import type { Page } from './components/Header'
-import { Showcase } from './components/Showcase'
-import { SavedPage } from './components/SavedPage'
-import { ValuationPage } from './components/ValuationPage'
-import { STARTER_DRAFT, type VehicleDraft } from './lib/vehicle'
-import { useSession } from './state/session'
-
-interface AuthRequest {
-  mode: 'login' | 'register'
-  reason?: string
-  afterLogin?: () => void
-}
+import { HomePage } from './components/HomePage'
+import { KmDamagePage } from './components/KmDamagePage'
+import { ReportPage } from './components/ReportPage'
+import { SelectPage } from './components/SelectPage'
+import type { CatalogSpecs } from './api/types'
+import { EMPTY_FLOW, hashForStep, hasVehicle, stepFromHash } from './lib/flow'
+import type { FlowState, Step } from './lib/flow'
 
 export function App() {
-  const { user } = useSession()
-  const [page, setPage] = useState<Page>('vitrin')
+  // Başlangıç adımı doğrudan adres çubuğundan okunur.
+  const [flow, setFlow] = useState<FlowState>(() => ({
+    ...EMPTY_FLOW,
+    step: stepFromHash(window.location.hash),
+  }))
 
-  // Arama yalnızca vitrini süzer.
-  const [search, setSearch] = useState('')
+  // Rapor hesaplama durumu (Sayfa 3 → 4 geçişinde).
+  const [calculating, setCalculating] = useState(false)
+  const [calculationError, setCalculationError] = useState<string | null>(null)
 
-  // Değerleme sayfası
-  const [valuationDraft, setValuationDraft] = useState<VehicleDraft>(STARTER_DRAFT)
-  const [valuationPhotoUrl, setValuationPhotoUrl] = useState('')
+  // --- Yönlendirme -------------------------------------------------------
+  // Adres çubuğundaki değişiklikleri (geri/ileri tuşu) izler.
+  useEffect(() => {
+    const onHashChange = () => {
+      setFlow((current) => ({ ...current, step: stepFromHash(window.location.hash) }))
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
-  // İlan verme sayfası
-  const [listingDraft, setListingDraft] = useState<VehicleDraft>(STARTER_DRAFT)
-  const [askingPrice, setAskingPrice] = useState('')
-  const [listingTitle, setListingTitle] = useState('')
-  const [listingDescription, setListingDescription] = useState('')
-  const [listingPhotoUrl, setListingPhotoUrl] = useState('')
-  const [createdListing, setCreatedListing] = useState<ListingWithMeta | null>(null)
-
-  // Ortak durum
-  const [auth, setAuth] = useState<AuthRequest | null>(null)
-  const [savedCount, setSavedCount] = useState(0)
-  const [savedRefresh, setSavedRefresh] = useState(0)
-  const [showcaseRefresh, setShowcaseRefresh] = useState(0)
-  const [compareSelection, setCompareSelection] = useState<ListingWithMeta[]>([])
+  const goTo = useCallback((step: Step, extra?: Partial<FlowState>) => {
+    const target = hashForStep(step)
+    if (window.location.hash !== target) {
+      // pushState yerine hash atanır: tarayıcı geçmişine gerçek bir kayıt
+      // eklenir, böylece geri tuşu bir önceki sayfaya döner.
+      window.location.hash = target
+    }
+    setFlow((current) => ({ ...current, ...extra, step }))
+  }, [])
 
   // Sayfa değişince yukarı dön.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [page])
+  }, [flow.step])
 
-  // Üst çubuktaki sayaç gerçek veriden gelir.
-  useEffect(() => {
-    if (!user) {
-      setSavedCount(0)
-      return
-    }
-
-    const controller = new AbortController()
-    savedApi
-      .list(controller.signal)
-      .then((items) => setSavedCount(items.length))
-      .catch(() => {
-        // Sayaç yalnızca bilgilendirici.
-      })
-
-    return () => controller.abort()
-  }, [user, savedRefresh])
-
-  const requestAuth = useCallback((afterLogin: (() => void) | undefined, reason: string) => {
-    setAuth({ mode: 'login', reason, ...(afterLogin ? { afterLogin } : {}) })
+  // --- Seçim eylemleri ---------------------------------------------------
+  const pickBrand = useCallback((marka: string) => {
+    setCalculationError(null)
+    setFlow((current) => ({
+      ...current,
+      marka,
+      model: '',
+      yil: null,
+      paket: '',
+      teknik: null,
+      kayitSayisi: 0,
+      dusukVeri: false,
+      veriSetindeVar: true,
+    }))
   }, [])
 
-  const openAuth = useCallback((mode: 'login' | 'register') => {
-    setAuth({ mode })
+  const pickModel = useCallback((model: string) => {
+    setCalculationError(null)
+    setFlow((current) => ({
+      ...current,
+      model,
+      yil: null,
+      paket: '',
+      teknik: null,
+      kayitSayisi: 0,
+      dusukVeri: false,
+      veriSetindeVar: true,
+    }))
   }, [])
 
-  const closeAuth = useCallback(() => setAuth(null), [])
-
-  const handleSignedIn = useCallback(() => {
-    const pending = auth?.afterLogin
-    setAuth(null)
-    setSavedRefresh((value) => value + 1)
-    if (pending) pending()
-  }, [auth])
-
-  const navigate = useCallback((next: Page) => {
-    setPage(next)
-    if (next === 'kaydedilenler') setSavedRefresh((value) => value + 1)
+  const pickYear = useCallback((yil: number) => {
+    setCalculationError(null)
+    setFlow((current) => ({
+      ...current,
+      yil,
+      paket: '',
+      teknik: null,
+      kayitSayisi: 0,
+      dusukVeri: false,
+      veriSetindeVar: true,
+    }))
   }, [])
 
-  // --- Kıyaslama ----------------------------------------------------------
-  const toggleCompare = useCallback((listing: ListingWithMeta) => {
-    setCompareSelection((current) => {
-      if (current.some((item) => item.id === listing.id)) {
-        return current.filter((item) => item.id !== listing.id)
+  const pickPackage = useCallback((paket: string) => {
+    setCalculationError(null)
+    setFlow((current) => ({
+      ...current,
+      paket,
+      teknik: null,
+      kayitSayisi: 0,
+      dusukVeri: false,
+      veriSetindeVar: true,
+    }))
+  }, [])
+
+  // Künye yüklendiğinde kayıt sayısı ve düşük veri bayrağı akışa yazılır.
+  const specsLoaded = useCallback((paket: string, specs: CatalogSpecs) => {
+    setFlow((current) => {
+      if (current.paket !== paket) return current
+      return {
+        ...current,
+        teknik: specs,
+        kayitSayisi: specs.kayit_sayisi,
+        dusukVeri: specs.dusuk_veri,
+        veriSetindeVar: specs.veri_setinde_var,
       }
-      if (current.length >= COMPARE_LIMIT) return current
-      return [...current, listing]
     })
   }, [])
 
-  const removeFromCompare = useCallback((listingId: number) => {
-    setCompareSelection((current) => current.filter((item) => item.id !== listingId))
+  const clearPackage = useCallback(() => {
+    setCalculationError(null)
+    setFlow((current) => ({
+      ...current,
+      paket: '',
+      teknik: null,
+      kayitSayisi: 0,
+      dusukVeri: false,
+      veriSetindeVar: true,
+    }))
   }, [])
 
-  const clearCompare = useCallback(() => setCompareSelection([]), [])
-
-  const compareIds = compareSelection.map((item) => item.id)
-
-  // --- İlan ---------------------------------------------------------------
-  const handleListingCreated = useCallback((listing: ListingWithMeta) => {
-    setCreatedListing(listing)
-    setAskingPrice('')
-    setListingTitle('')
-    setListingDescription('')
-    setListingPhotoUrl('')
-    setListingDraft(STARTER_DRAFT)
-    setShowcaseRefresh((value) => value + 1)
+  const setKm = useCallback((km: number) => {
+    setFlow((current) => ({ ...current, km }))
   }, [])
 
-  const clearCreated = useCallback(() => setCreatedListing(null), [])
+  const setDamage = useCallback((agirHasar: boolean) => {
+    setFlow((current) => ({ ...current, agirHasar }))
+  }, [])
 
+  // --- Adım geçişleri ----------------------------------------------------
+  const startFlow = useCallback(() => {
+    goTo(hasVehicle(flow) ? 'kmy' : 'secim')
+  }, [flow, goTo])
+
+  const continueToKm = useCallback(() => {
+    if (!hasVehicle(flow)) return
+    goTo('kmy')
+  }, [flow, goTo])
+
+  const backToSelection = useCallback(() => goTo('secim'), [goTo])
+
+  const calculate = useCallback(() => {
+    if (!hasVehicle(flow)) {
+      setCalculationError('Önce araç seçimini tamamlayın.')
+      return
+    }
+    setCalculating(true)
+    setCalculationError(null)
+    // Rapor sayfası isteği kendisi atar; burada yalnızca geçiş yapılır.
+    // Kısa bir bekleme, geçişin "hesaplanıyor" hissini korur ve düğmenin
+    // çift tıklanmasını engeller.
+    window.setTimeout(() => {
+      setCalculating(false)
+      goTo('rapor')
+    }, 120)
+  }, [flow, goTo])
+
+  const editInformation = useCallback(() => goTo('secim'), [goTo])
+
+  // Üst çubuktaki adım izleyicisi için gezinme: ileri adıma geçiş yalnızca
+  // gereken veriler tamamsa yapılır.
+  const navigateStep = useCallback(
+    (step: Step) => {
+      if (step === 'anasayfa') return goTo('anasayfa')
+      if (step === 'secim') return goTo('secim')
+      if (step === 'kmy') {
+        if (!hasVehicle(flow)) return goTo('secim')
+        return goTo('kmy')
+      }
+      if (!hasVehicle(flow)) return goTo('secim')
+      return goTo('rapor')
+    },
+    [flow, goTo],
+  )
+
+  // --- Sayfa --------------------------------------------------------------
   function renderPage() {
-    switch (page) {
-      case 'degerle':
+    switch (flow.step) {
+      case 'secim':
         return (
-          <ValuationPage
-            draft={valuationDraft}
-            onDraftChange={(patch) =>
-              setValuationDraft((current) => ({ ...current, ...patch }))
-            }
-            vehiclePhotoUrl={valuationPhotoUrl}
-            onVehiclePhotoUrlChange={setValuationPhotoUrl}
+          <SelectPage
+            flow={flow}
+            onPickBrand={pickBrand}
+            onPickModel={pickModel}
+            onPickYear={pickYear}
+            onPickPackage={pickPackage}
+            onSpecsLoaded={specsLoaded}
+            onClearPackage={clearPackage}
+            onContinue={continueToKm}
           />
         )
-      case 'ilan-ver':
+      case 'kmy':
         return (
-          <CreateListingPage
-            draft={listingDraft}
-            onDraftChange={(patch) => setListingDraft((current) => ({ ...current, ...patch }))}
-            askingPrice={askingPrice}
-            onAskingPriceChange={setAskingPrice}
-            title={listingTitle}
-            onTitleChange={setListingTitle}
-            description={listingDescription}
-            onDescriptionChange={setListingDescription}
-            photoUrl={listingPhotoUrl}
-            onPhotoUrlChange={setListingPhotoUrl}
-            onRequireAuth={requestAuth}
-            onCreated={handleListingCreated}
-            created={createdListing}
-            onClearCreated={clearCreated}
-            onGoToShowcase={() => navigate('vitrin')}
+          <KmDamagePage
+            flow={flow}
+            onKmChange={setKm}
+            onDamageChange={setDamage}
+            onBack={backToSelection}
+            onCalculate={calculate}
+            calculating={calculating}
+            error={calculationError}
           />
         )
-      case 'kaydedilenler':
-        return (
-          <SavedPage
-            refreshKey={savedRefresh}
-            onChanged={() => {
-              setSavedRefresh((value) => value + 1)
-              setShowcaseRefresh((value) => value + 1)
-            }}
-            onBrowse={() => navigate('vitrin')}
-            onRequireAuth={requestAuth}
-          />
-        )
-      case 'karsilastir':
-        return (
-          <CompareScreen
-            selected={compareSelection}
-            onRemove={removeFromCompare}
-            onClear={clearCompare}
-            onNeedMore={() => navigate('vitrin')}
-          />
-        )
-      case 'vitrin':
+      case 'rapor':
+        return <ReportPage flow={flow} onEdit={editInformation} />
+      case 'anasayfa':
       default:
-        return (
-          <Showcase
-            search={search}
-            onRequireAuth={requestAuth}
-            onSavedChange={(delta) => setSavedCount((value) => Math.max(0, value + delta))}
-            compareIds={compareIds}
-            onToggleCompare={toggleCompare}
-            refreshKey={showcaseRefresh}
-          />
-        )
+        return <HomePage onStart={startFlow} />
     }
   }
 
   return (
     <div className="page">
-      <Header
-        page={page}
-        onNavigate={navigate}
-        onOpenAuth={openAuth}
-        savedCount={savedCount}
-        search={search}
-        onSearchChange={setSearch}
-        compareCount={compareSelection.length}
-      />
-
+      <Header step={flow.step} onNavigate={navigateStep} />
       <main className="main">{renderPage()}</main>
-
       <Footer
-        onNavigate={(target) => navigate(target)}
-        onOpenSaved={() => navigate('kaydedilenler')}
-        onOpenAuth={openAuth}
-        signedIn={Boolean(user)}
-      />
-
-      <CompareTray
-        selected={compareSelection}
-        onRemove={removeFromCompare}
-        onClear={clearCompare}
-        onCompare={() => navigate('karsilastir')}
-      />
-
-      <AuthPanel
-        open={auth !== null}
-        onClose={closeAuth}
-        onSignedIn={handleSignedIn}
-        initialMode={auth?.mode ?? 'login'}
-        {...(auth?.reason ? { reason: auth.reason } : {})}
+        onNavigate={(step) => {
+          if (step === 'secim') navigateStep('secim')
+          else goTo('anasayfa')
+        }}
       />
     </div>
   )

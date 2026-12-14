@@ -15,6 +15,8 @@ from fastapi import APIRouter, HTTPException, Query, status
 from backend.db.models import ValuationHistory
 from backend.dependencies import DbSession, OptionalUser
 from backend.schemas import (
+    CatalogList,
+    CatalogSpecs,
     ExplanationResponse,
     PredictionRequest,
     PredictionResponse,
@@ -22,12 +24,46 @@ from backend.schemas import (
     WhatIfRequest,
     WhatIfResponse,
 )
+from backend.services.catalog import LOW_DATA_THRESHOLD, get_catalog_service
+from backend.services.expenses import gider_ozeti
 from backend.services.market import get_market_service
 from backend.services.valuation import get_valuation_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["valuation"])
+
+
+def _catalog_or_503():
+    """Katalog servisini döndürür; veri seti yoksa 503."""
+    try:
+        return get_catalog_service()
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Araç kataloğu yüklenemedi: {error}",
+        ) from error
+
+
+def _require_catalog_vehicle(catalog, vehicle: dict[str, Any]) -> dict[str, Any]:
+    """Araç katalogda yoksa 422 doğrulama hatası fırlatır.
+
+    Model, eğitimde görmediği bir aracı sessizce imputer ortalamasına
+    yuvarlayabilir. Bu, kullanıcıya "gerçek" bir tahmin gibi sunulmamalı;
+    arayüz yalnızca katalogdan seçim yaptığı için buraya düşen istek ya
+    eski bir istemciden ya da doğrudan API kullanımından gelir.
+    """
+    match = catalog.resolve(vehicle["brand"], vehicle["model"], float(vehicle["model_year"]))
+    if match is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Araç katalogda bulunamadı: {vehicle['brand']} {vehicle['model']} "
+                f"{int(vehicle['model_year'])}. Marka, model ve yıl bilgisini "
+                "katalogdan seçin (GET /api/catalog)."
+            ),
+        )
+    return match
 
 
 def _valuation_or_503(vehicle: dict[str, Any], *, coverage: float | None = None):
@@ -41,16 +77,33 @@ def _valuation_or_503(vehicle: dict[str, Any], *, coverage: float | None = None)
     return service, service.valuate(vehicle, coverage=coverage)
 
 
-@router.post("/predict", response_model=PredictionResponse, summary="Fiyat tahmini ve güven aralığı")
+@router.post("/predict", response_model=PredictionResponse, summary="Fiyat tahmini, güven aralığı ve 2026 gider özeti")
 def predict(payload: PredictionRequest, db: DbSession, user: OptionalUser) -> PredictionResponse:
-    """Araç için nokta tahmini ve alt/üst güven aralığı üretir.
+    """Araç için nokta tahmini, alt/üst güven aralığı ve 2026 gider özeti üretir.
 
-    Eksik teknik alanlar (motor hacmi, güç vb.) gönderilebilir; model bunları
-    imputer ile doldurur. Eğitimde görülmemiş marka/model de çökme yaratmaz;
-    bu durumda güven aralığı genişler ve ``notes`` alanında belirtilir.
+    Marka, model ve yıl **katalogda bulunmak zorundadır**; bulunamazsa 422
+    döner. Eksik teknik alanlar (motor hacmi, güç, yakıt…) katalog paketinden
+    gelir; yine eksik kalanlar modelde imputer ile doldurulur.
+
+    ``gider_ozeti``; noter satış/devir masrafını, (istenirse) plaka basım
+    ücretini, 2026 yıllık MTV'yi ve trafik/kasko referans aralığını
+    ``backend/data/tarifeler_2026.json`` içindeki resmî rakamlardan hesaplar.
     """
     vehicle = payload.to_model_dict()
+    catalog = _catalog_or_503()
+    match = _require_catalog_vehicle(catalog, vehicle)
+
     _, result = _valuation_or_503(vehicle, coverage=payload.coverage)
+
+    gider = gider_ozeti(
+        tahmini_fiyat=result.prediction,
+        model_yili=float(vehicle["model_year"]),
+        motor_hacmi=vehicle.get("engine_cc"),
+        brand=vehicle.get("brand"),
+        body_type=vehicle.get("body_type"),
+        fuel_type=vehicle.get("fuel_type"),
+        plaka_degisimi=payload.plaka_degisimi,
+    )
 
     # Denetim kaydı: kim ziyaretçi, kim üye olduğu fark etmeksizin saklanır.
     db.add(
@@ -67,7 +120,12 @@ def predict(payload: PredictionRequest, db: DbSession, user: OptionalUser) -> Pr
     )
     db.commit()
 
-    return PredictionResponse(valuation=result.as_dict(), vehicle=vehicle)
+    return PredictionResponse(
+        valuation=result.as_dict(),
+        vehicle=vehicle,
+        gider_ozeti=gider,
+        katalog=match,
+    )
 
 
 @router.post("/predict/what-if", response_model=WhatIfResponse, summary="Senaryo karşılaştırması")
@@ -118,9 +176,11 @@ def explain(payload: PredictionRequest) -> ExplanationResponse:
     """Fiyatı yukarı/aşağı çeken faktörleri SHAP katkılarıyla açıklar.
 
     ``top_positive`` ve ``top_negative`` listeleri TL cinsinden katkı içerir;
-    ``summary`` alanı aynı bilgiyi sade Türkçe bir cümleyle verir.
+    ``summary`` alanı aynı bilgiyi sade Türkçe bir cümleyle verir. Katalogda
+    olmayan bir araç için 422 döner (bkz. ``/predict``).
     """
     vehicle = payload.to_model_dict()
+    _require_catalog_vehicle(_catalog_or_503(), vehicle)
 
     try:
         service = get_valuation_service()
@@ -132,6 +192,121 @@ def explain(payload: PredictionRequest) -> ExplanationResponse:
     result = service.explain(vehicle)
     result["summary"] = service.summarize_explanation(result)
     return ExplanationResponse(**result)
+
+
+# ---------------------------------------------------------------------------
+# Katalog (Marka → Model → Yıl → Paket)
+# ---------------------------------------------------------------------------
+@router.get("/catalog", response_model=CatalogList, summary="Katalog seviyesi")
+def catalog(
+    seviye: str = Query(
+        default="marka",
+        pattern="^(marka|model|yil|paket)$",
+        description="Sorgulanan katalog seviyesi.",
+    ),
+    marka: str | None = Query(default=None, max_length=100),
+    model: str | None = Query(default=None, max_length=150),
+    yil: int | None = Query(default=None, ge=1970, le=2030),
+) -> CatalogList:
+    """Hiyerarşik katalog: marka → model → yıl → paket.
+
+    Her seviye, veri setindeki **gerçek kayıt sayısını** döndürür. Kayıt
+    sayısı ``dusuk_veri_esigi`` (5) altındaki seçenekler ``dusuk_veri: true``
+    ile işaretlenir; arayüz bunları gri ve yıldızlı gösterir.
+
+    Örnekler:
+
+    * ``GET /catalog`` → markalar
+    * ``GET /catalog?seviye=model&marka=Nissan`` → Nissan modelleri
+    * ``GET /catalog?seviye=yil&marka=Nissan&model=Qashqai`` → yıllar
+    * ``GET /catalog?seviye=paket&marka=Nissan&model=Qashqai&yil=2012`` → paketler
+    """
+    service = _catalog_or_503()
+
+    if seviye in ("model", "yil", "paket") and not marka:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"'{seviye}' seviyesi için 'marka' parametresi zorunludur.",
+        )
+    if seviye in ("yil", "paket") and not model:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"'{seviye}' seviyesi için 'model' parametresi zorunludur.",
+        )
+    if seviye == "paket" and yil is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="'paket' seviyesi için 'yil' parametresi zorunludur.",
+        )
+
+    secim: dict[str, Any] = {}
+    if marka:
+        secim["marka"] = marka
+    if model:
+        secim["model"] = model
+    if yil is not None:
+        secim["yil"] = yil
+
+    if seviye == "marka":
+        secenekler = service.brands()
+    elif seviye == "model":
+        secenekler = service.models(str(marka))
+    elif seviye == "yil":
+        secenekler = service.years(str(marka), str(model))
+    else:
+        secenekler = service.packages(str(marka), str(model), int(yil or 0))
+
+    return CatalogList(
+        seviye=seviye,  # type: ignore[arg-type]
+        secim=secim,
+        secenekler=secenekler,
+        dusuk_veri_esigi=LOW_DATA_THRESHOLD,
+    )
+
+
+@router.get("/catalog/specs", response_model=CatalogSpecs, summary="Paket teknik künyesi")
+def catalog_specs(
+    marka: str = Query(min_length=1, max_length=100),
+    model: str = Query(min_length=1, max_length=150),
+    yil: int = Query(ge=1970, le=2030),
+    paket: str = Query(min_length=1, max_length=255),
+) -> CatalogSpecs:
+    """Seçilen paketin teknik künyesini (yakıt, vites, kasa, motor hacmi…) döndürür.
+
+    Veri setinde o paket varsa her alanın **baskın** değeri kullanılır; yoksa
+    tamamlayıcı katalogdaki üretici künyesi döner ve ``veri_setinde_var``
+    False olur.
+    """
+    service = _catalog_or_503()
+    return CatalogSpecs(**service.package_specs(marka, model, yil, paket))
+
+
+@router.post("/expenses", summary="2026 gider ve vergi özeti")
+def expenses(payload: PredictionRequest, db: DbSession) -> dict[str, Any]:
+    """Aracın 2026 gider ve vergi özetini **tahmin yapmadan** hesaplar.
+
+    ``/predict`` yanıtı aynı özeti zaten içerir; bu uç nokta arayüzün plaka
+    değişimi gibi bir seçimi değiştirdiğinde değerlemeyi yeniden çalıştırmadan
+    (ve denetim kaydına ikinci bir satır yazmadan) yalnızca giderleri
+    güncellemesi için vardır.
+
+    Değerleme tahmini burada **yeniden hesaplanır** (ucuz bir işlemdir) çünkü
+    noter harcı tahmini fiyata bağlıdır; ancak sonuç yalnızca gider özetinde
+    kullanılır.
+    """
+    vehicle = payload.to_model_dict()
+    _require_catalog_vehicle(_catalog_or_503(), vehicle)
+    _, result = _valuation_or_503(vehicle)
+
+    return gider_ozeti(
+        tahmini_fiyat=result.prediction,
+        model_yili=float(vehicle["model_year"]),
+        motor_hacmi=vehicle.get("engine_cc"),
+        brand=vehicle.get("brand"),
+        body_type=vehicle.get("body_type"),
+        fuel_type=vehicle.get("fuel_type"),
+        plaka_degisimi=payload.plaka_degisimi,
+    )
 
 
 @router.get("/comparables", summary="Emsal araçlar")

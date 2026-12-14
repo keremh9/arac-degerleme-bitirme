@@ -127,7 +127,9 @@ def test_health_reports_ok(client):
     assert body["status"] == "ok"
     assert body["database_ok"] is True
     assert body["model_loaded"] is True
-    assert body["listing_count"] > 0, "Seed verisi yüklenmiş olmalı"
+    # Faz 1: sahte/demo ilan yok. Vitrin yalnızca gerçek içerikten beslenir;
+    # ilan yayınlama akışı Faz 2'de üyelikle birlikte gelecek.
+    assert body["listing_count"] == 0
 
 
 def test_root_endpoint(client):
@@ -255,11 +257,12 @@ def test_predict_survives_missing_technical_fields(client):
     assert response.json()["valuation"]["prediction"] > 0
 
 
-def test_predict_handles_unseen_brand(client):
-    """Eğitimde görülmemiş marka çökme yaratmamalı, aralık genişlemeli."""
+def test_predict_rejects_unseen_brand(client):
+    """Faz 1 kuralı: katalog dışı araç sessizce yuvarlanmaz, 422 alır."""
     unseen = {**VEHICLE, "brand": "BilinmeyenMarka", "model": "BilinmeyenModel"}
     response = client.post("/predict", json=unseen)
-    assert response.status_code == 200
+    assert response.status_code == 422
+    assert "katalogda bulunamadı" in response.json()["detail"].lower()
 
 
 def test_predict_rejects_invalid_km(client):
@@ -605,29 +608,38 @@ def test_price_preview_without_asking_price(client):
 # ---------------------------------------------------------------------------
 # Seed
 # ---------------------------------------------------------------------------
-def test_seed_is_idempotent(client):
-    """Seed ikinci kez çalıştırıldığında kopya eklememeli."""
+def test_seed_only_creates_demo_account(client):
+    """Faz 1: seed yalnızca demo hesabı ekler; sahte ilan üretmez."""
     from sqlalchemy import func, select
 
     from backend.db.models import Listing, User
-    from backend.db.seed import seed_database
+    from backend.db.seed import SEED_LISTINGS, SEED_USERS, seed_database
+
+    # Seed tanımı sahte ilan içermez.
+    assert SEED_LISTINGS == []
+    assert [user["email"] for user in SEED_USERS] == ["demo@example.com"]
 
     session = database.get_session_factory()()
     try:
-        users_before = session.scalar(select(func.count(User.id)))
         listings_before = session.scalar(select(func.count(Listing.id)))
         result = seed_database(session)
-        users_after = session.scalar(select(func.count(User.id)))
         listings_after = session.scalar(select(func.count(Listing.id)))
+        user_count = session.scalar(select(func.count(User.id)))
     finally:
         session.close()
 
+    # Idempotent: ikinci çağrı hiçbir şey eklemez, ilan sayısı değişmez.
     assert result == {"users": 0, "listings": 0}
-    assert users_before == users_after
-    assert listings_before == listings_after
+    assert listings_after == listings_before
+    assert user_count >= 1
 
 
-def test_seed_contains_deals(client):
-    """Seed verisinde fırsat ilanları bulunmalı (vitrin için)."""
-    deals = client.get("/listings", params={"deals_only": "true"}).json()
-    assert len(deals) >= 2
+def test_showcase_has_no_seed_listings(client):
+    """Faz 1: vitrin sahte ilanla doldurulmaz; yalnızca testlerin kendi
+    oluşturduğu ilanlar görünür. Seed tanımı boş olduğu doğrulanır."""
+    from backend.db.seed import SEED_LISTINGS
+
+    assert SEED_LISTINGS == []
+    # Varsa ilanlar yalnızca testlerin kendi oluşturduğu, üyeli ilanlardır.
+    ilanlar = client.get("/listings").json()
+    assert isinstance(ilanlar, list)

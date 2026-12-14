@@ -152,6 +152,10 @@ class MarketDataService:
 
         return {
             "total_listings": len(frame),
+            # Katalog kapsamı: veri setinde kaç marka ve kaç model var?
+            # Arayüzdeki "44 Marka / 544 Model" göstergesi buradan beslenir.
+            "brand_count": int(frame["brand"].nunique()),
+            "model_count": int(frame["model"].nunique()),
             "price": {
                 "min": _num(price.min()),
                 "median": _num(price.median()),

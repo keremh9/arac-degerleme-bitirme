@@ -1,43 +1,31 @@
-// Üst çubuk: solda logo, ortada arama, sağda kimlik ve "İlan Ver".
+// Üst çubuk: solda "Araç Değer" logo, ortada kurumsal adım izleyici,
+// sağda Faz 2 için hazır pasif "Üye Girişi" alanı.
 //
-// Arama yalnızca ana sayfadaki (ilan vitrini) ilanları süzer; bu yüzden
-// yalnızca vitrindeyken görünür ve değeri App'te tutulur.
+// Tüm sayfalarda sabittir. Adım izleyici değerleme akışının neresinde
+// olduğumuzu gösterir: 1. Araç Seçimi → 2. Km & Hasar → 3. Analiz Raporu.
 
-import { useId } from 'react'
+import { Fragment } from 'react'
 
-import { useSession } from '../state/session'
+import type { Step } from '../lib/flow'
 import { Logo } from './ui'
 
-export type Page = 'vitrin' | 'degerle' | 'ilan-ver' | 'kaydedilenler' | 'karsilastir'
-
 export interface HeaderProps {
-  page: Page
-  onNavigate: (page: Page) => void
-  onOpenAuth: (mode: 'login' | 'register') => void
-  savedCount: number
-  search: string
-  onSearchChange: (value: string) => void
-  compareCount: number
+  step: Step
+  onNavigate: (step: Step) => void
 }
 
-function displayName(user: { full_name: string | null; email: string }): string {
-  if (user.full_name && user.full_name.trim()) {
-    return user.full_name.trim()
-  }
-  return user.email.split('@')[0] ?? user.email
-}
+const STEPS: { step: Step; label: string }[] = [
+  { step: 'secim', label: 'Araç Seçimi' },
+  { step: 'kmy', label: 'Km & Hasar' },
+  { step: 'rapor', label: 'Analiz Raporu' },
+]
 
-export function Header({
-  page,
-  onNavigate,
-  onOpenAuth,
-  savedCount,
-  search,
-  onSearchChange,
-  compareCount,
-}: HeaderProps) {
-  const { user, signOut, ready } = useSession()
-  const searchId = useId()
+const ORDER: Step[] = ['anasayfa', 'secim', 'kmy', 'rapor']
+
+export function Header({ step, onNavigate }: HeaderProps) {
+  // Anasayfada hiçbir adım aktif değildir; akış sayfalarında bulunulan
+  // adım işaretlenir ve geçmiş adımlara dönülebilir.
+  const currentIndex = ORDER.indexOf(step)
 
   return (
     <header className="header">
@@ -45,90 +33,55 @@ export function Header({
         <button
           type="button"
           className="brand"
-          onClick={() => onNavigate('vitrin')}
+          onClick={() => onNavigate('anasayfa')}
           aria-label="Araç Değer — ana sayfa"
         >
           <Logo />
+          <span className="brand-name">
+            <strong>Araç Değer</strong>
+            <span>Kurumsal Değerleme</span>
+          </span>
         </button>
 
-        {page === 'vitrin' ? (
-          <div className="header-search">
-            <label htmlFor={searchId} className="visually-hidden">
-              Marka, model veya şehir ara
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              className="input header-search-input"
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Marka, model veya şehir ara…"
-              autoComplete="off"
-            />
-          </div>
-        ) : (
-          <div className="header-search" aria-hidden="true" />
-        )}
+        <nav className="steps" aria-label="Değerleme adımları">
+          {STEPS.map((item, index) => {
+            const itemIndex = ORDER.indexOf(item.step)
+            const isCurrent = item.step === step
+            const isDone = currentIndex > itemIndex && currentIndex !== -1
+            const clickable = isCurrent || isDone
 
-        <nav className="header-nav" aria-label="Hesap ve işlemler">
-          <button
-            type="button"
-            className={page === 'degerle' ? 'btn btn-sm btn-active' : 'btn btn-sm btn-quiet'}
-            onClick={() => onNavigate('degerle')}
-            aria-current={page === 'degerle' ? 'page' : undefined}
-          >
-            Araç Değerle
-          </button>
-
-          {!ready ? (
-            <span className="header-user">
-              <span className="skeleton-line skeleton-user" data-width="short" />
-            </span>
-          ) : user ? (
-            <>
-              <button
-                type="button"
-                className={page === 'kaydedilenler' ? 'btn btn-sm btn-active' : 'btn btn-sm btn-quiet'}
-                onClick={() => onNavigate('kaydedilenler')}
-                aria-current={page === 'kaydedilenler' ? 'page' : undefined}
-              >
-                Kaydettiklerim
-                {savedCount > 0 ? <span className="num"> ({savedCount})</span> : null}
-              </button>
-              <span className="header-user">
-                <span className="user-name" title={user.email}>
-                  {displayName(user)}
-                </span>
-              </span>
-              <button type="button" className="btn btn-quiet btn-sm" onClick={signOut}>
-                Çıkış
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-quiet btn-sm" onClick={() => onOpenAuth('login')}>
-                Giriş Yap
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => onOpenAuth('register')}>
-                Üye Ol
-              </button>
-            </>
-          )}
-
-          {compareCount > 0 ? (
-            <span className="header-note num" title="Karşılaştırma seçiminde ilan var">
-              {compareCount} seçili
-            </span>
-          ) : null}
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => onNavigate('ilan-ver')}
-          >
-            İlan Ver
-          </button>
+            return (
+              <Fragment key={item.step}>
+                <button
+                  type="button"
+                  className="step"
+                  data-done={isDone ? 'true' : 'false'}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  disabled={!clickable}
+                  onClick={() => onNavigate(item.step)}
+                >
+                  <span className="step-num num" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  {item.label}
+                </button>
+                {index < STEPS.length - 1 ? (
+                  <span className="step-sep" aria-hidden="true">
+                    →
+                  </span>
+                ) : null}
+              </Fragment>
+            )
+          })}
         </nav>
+
+        <div className="header-account">
+          {/* Pasif alan: üyelik ve ilan yayınlama Faz 2'de bağlanacak. */}
+          <span className="account-locked" aria-label="Üye girişi Faz 2'de aktif olacak">
+            Üye Girişi
+            <span className="tag-soon">Yakında</span>
+          </span>
+        </div>
       </div>
     </header>
   )
