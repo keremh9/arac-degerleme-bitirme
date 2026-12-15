@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { adminApi, listingsApi } from './api/client'
 import { AuthModal } from './components/AuthModal'
 import { CreateListingPage } from './components/CreateListingPage'
 import { Footer } from './components/Footer'
@@ -50,8 +51,18 @@ import {
 import type { FlowState, PrefillVehicle, Step } from './lib/flow'
 import { useSession } from './state/session'
 
+/** İlan verme sayfasının düzenleme modunda ihtiyaç duyduğu alanlar. */
+interface CreateListingEdit {
+  id: number
+  title: string | null
+  description: string | null
+  asking_price: number
+  city: string | null
+  photo_urls: string[]
+}
+
 export function App() {
-  const { user, logout } = useSession()
+  const { user, logout, refreshUser } = useSession()
 
   // Başlangıç adımı doğrudan adres çubuğundan okunur.
   const [flow, setFlow] = useState<FlowState>(() => ({
@@ -74,6 +85,8 @@ export function App() {
   // --- İlan verme --------------------------------------------------------
   // `prefill`: rapor sayfasından gelindiyse hazır araç; sıfırdan gelindiyse null.
   const [prefill, setPrefill] = useState<PrefillVehicle | null>(null)
+  // Düzenleme: ilan verme sayfası mevcut ilanla açılır (`onEdit`).
+  const [editing, setEditing] = useState<CreateListingEdit | null>(null)
   // Vitrin listesinin yenilenmesi için sayaç (yeni ilan yayımlandığında artar).
   const [listingsVersion, setListingsVersion] = useState(0)
   const [mineOnly, setMineOnly] = useState(false)
@@ -327,8 +340,11 @@ export function App() {
     [goTo, user],
   )
 
-  /** Üst çubuktaki "İlan Ver": araç sıfırdan seçilir. */
-  const createFromHeader = useCallback(() => openCreateListing(null), [openCreateListing])
+  /** Üst çubuktaki "İlan Ver": araç sıfırdan seçilir (düzenleme modu kapanır). */
+  const createFromHeader = useCallback(() => {
+    setEditing(null)
+    openCreateListing(null)
+  }, [openCreateListing])
 
   /** Rapor sayfasındaki "Bu Aracı İlan Olarak Yayınla". */
   const createFromReport = useCallback(
@@ -347,7 +363,42 @@ export function App() {
 
   const onPublished = useCallback(() => {
     setPrefill(null)
+    setEditing(null)
     setMineOnly(false)
+    setListingsVersion((value) => value + 1)
+    goTo('ilanlar')
+  }, [goTo])
+
+  /**
+   * Düzenle: ilan özeti API'den tazelenir ve ilan verme sayfası o ilanla,
+   * düzenleme modunda açılır. Vitrindeki kartın sahip olduğu alanlar özetle
+   * yetinilebilirdi; ancak karttan gelen veri bayatlamış olabilir (başka
+   * sekmede güncellenmiş fiyat gibi), bu yüzden sunucudan okunur.
+   */
+  const editListing = useCallback(
+    async (listingId: number) => {
+      try {
+        const detail = await listingsApi.detail(listingId)
+        setPrefill(null)
+        setEditing({
+          id: detail.id,
+          title: detail.title,
+          description: detail.description,
+          asking_price: detail.asking_price,
+          city: detail.city,
+          photo_urls: detail.photo_urls,
+        })
+        goTo('ilan-ver')
+      } catch {
+        // Okunamazsa düzenleme açılmaz; kullanıcı vitrinde kalır.
+        setListingsVersion((value) => value + 1)
+      }
+    },
+    [goTo],
+  )
+
+  /** İlan detayından silme sonrası: vitrine dön ve listeyi tazele. */
+  const onListingDeleted = useCallback(() => {
     setListingsVersion((value) => value + 1)
     goTo('ilanlar')
   }, [goTo])
@@ -377,6 +428,35 @@ export function App() {
   const toggleMine = useCallback(() => {
     setMineOnly((current) => !current)
   }, [])
+
+  // --- Yönetim rozeti ----------------------------------------------------
+  // Bekleyen galeri başvurusu sayısı: hesap menüsündeki kehribar rozet ve
+  // yönetim panelinin sekme etiketi buradan beslenir. Yalnızca admin için
+  // sorulur; diğer rollerde istek atılmaz.
+  const [pendingApplications, setPendingApplications] = useState(0)
+
+  const loadPendingApplications = useCallback(async () => {
+    if (!user || user.role !== 'admin') {
+      setPendingApplications(0)
+      return
+    }
+    try {
+      const data = await adminApi.users({})
+      setPendingApplications(data.pending_application_count)
+    } catch {
+      // Sayaç yalnızca bir göstergedir; hata sessizce yutulur.
+    }
+  }, [user])
+
+  useEffect(() => {
+    void loadPendingApplications()
+  }, [loadPendingApplications])
+
+  /** Yönetim panelinde bir değişiklik olduğunda: oturum + sayaç tazelenir. */
+  const handleAdminChanged = useCallback(() => {
+    void refreshUser()
+    void loadPendingApplications()
+  }, [loadPendingApplications, refreshUser])
 
   const handleLogout = useCallback(() => {
     logout()
@@ -435,12 +515,14 @@ export function App() {
         return (
           <ListingsPage
             userId={user?.id ?? null}
+            userRole={user?.role ?? null}
             onRequireAuth={() => setAuthModal({ forListing: false })}
             onCreateListing={createFromHeader}
             mineOnly={mineOnly}
             onToggleMine={toggleMine}
             refreshKey={listingsVersion}
             onOpenListing={openListing}
+            onEditListing={(id) => void editListing(id)}
           />
         )
       case 'ilan-detay':
@@ -448,8 +530,11 @@ export function App() {
           <ListingDetailPage
             listingId={flow.ilanId}
             userId={user?.id ?? null}
+            userRole={user?.role ?? null}
             onBack={backToListings}
             onRequireAuth={() => setAuthModal({ forListing: false })}
+            onEdit={(id) => void editListing(id)}
+            onDeleted={onListingDeleted}
           />
         ) : (
           <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
@@ -472,8 +557,12 @@ export function App() {
         return user ? (
           <CreateListingPage
             prefill={prefill}
+            edit={editing}
             onPublished={onPublished}
-            onCancel={() => goTo('ilanlar')}
+            onCancel={() => {
+              setEditing(null)
+              goTo('ilanlar')
+            }}
           />
         ) : (
           <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
@@ -521,6 +610,9 @@ export function App() {
     backToSelection,
     backToListings,
     openListing,
+    editing,
+    editListing,
+    onListingDeleted,
   ])
 
   return (
@@ -536,6 +628,8 @@ export function App() {
         onOpenSaved={openSaved}
         onOpenProfile={openProfile}
         onLogout={handleLogout}
+        pendingApplications={pendingApplications}
+        onAdminChanged={handleAdminChanged}
       />
       <main className="main">
         {/* Telefon eksikse yönlendirici uyarı (Google girişi sonrası vb.). */}

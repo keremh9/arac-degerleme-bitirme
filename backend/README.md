@@ -20,7 +20,7 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 | `services/` | İş mantığı katmanı (aşağıda) |
 | `db/` | SQLAlchemy modelleri, oturum fabrikası, açılış göçleri, seed |
 | `data/` | `tarifeler_2026.json` (resmî 2026 tarifeleri) ve `ek_katalog.json` (veri setinde olmayan 29 popüler model) |
-| `uploads/` | Yüklenen ilan fotoğrafları — **kullanıcı verisi, depoya eklenmez**; yalnızca `.gitkeep` izlenir |
+| `uploads/` | Yüklenen ilan fotoğrafları ve galeri logoları — **kullanıcı verisi, depoya eklenmez**; yalnızca `.gitkeep` izlenir |
 
 ## `routers/`
 
@@ -28,7 +28,9 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 |---|---|
 | `valuation.py` | `POST /predict`, `POST /predict/what-if`, `POST /explain`, `POST /expenses`, `GET /catalog`, `GET /catalog/specs`, `GET /comparables`, `GET /market-trends` |
 | `auth.py` | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `PATCH /auth/me` |
-| `listings.py` | `GET/POST/PATCH/DELETE /listings`, `GET /listings/{id}`, `POST /listings/upload-photos`, `POST /listings/preview-price`, `POST /listings/compare` |
+| `listings.py` | `GET/POST/PATCH/PUT/DELETE /listings`, `GET /listings/{id}`, `POST /listings/upload-photos`, `POST /listings/preview-price`, `POST /listings/compare`. `GET /listings` `only_dealers=true` filtresini kabul eder; yanıtlar `seller_role`, `dealer_name`, `dealer_logo_url` taşır |
+| `users.py` | `GET/POST /users/me/dealer-application`, `POST /users/me/dealer-logo` (yalnızca galeri/yönetici, PNG/JPEG/WebP, en fazla 2 MB) |
+| `admin.py` | `GET /admin/users?q=`, `PATCH /admin/users/{id}/role`, `POST /admin/dealer-applications/{id}/decide`. Hepsi `role == "admin"` gerektirir |
 | `saved.py` | `GET /saved-listings`, `POST /saved-listings/{id}`, `DELETE /saved-listings/{id}` |
 
 ## `services/`
@@ -40,14 +42,15 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 | `expenses.py` | Saf ve deterministik 2026 gider hesabı: noter devir (nispi harç + noter ücreti + tescil + yazı ücreti), plaka basım, yıllık MTV (I) sayılı tarife, trafik sigortası + kasko referans bandı. Hiçbir tutar kodda sabit değildir |
 | `market.py` | Temizlenmiş veri setini tembel (lazy) yükler; emsal sorguları ve piyasa özeti/trendleri üretir |
 | `privacy.py` | Satıcı adı maskeleme (`Kerem H.`), telefon normalizasyonu (`05321234567`), görünen biçim ve `tel:` bağlantısı. Gizlilik kuralının tek uygulama noktası |
-| `uploads.py` | Fotoğraf doğrulama (**magic byte**, uzantı değil), UUID4 adıyla diske yazma, silme, URL yardımcıları |
+| `roles.py` | Rol kurallarının tek kaynağı: `admin`/`dealer`/`user`, rol başına aktif ilan limiti (3 / 30 / sınırsız), süper yönetici e-posta kilidi, ilan düzenleme-silme yetkisi |
+| `uploads.py` | Fotoğraf doğrulama (**magic byte**, uzantı değil), UUID4 adıyla diske yazma, silme, URL yardımcıları; galeri logosu için ayrı `uploads/logos/` akışı ve 2 MB sınırı |
 
 ## `db/`
 
 | Dosya | İçerik |
 |---|---|
-| `models.py` | `users` (e-posta/şifre + Google, telefon ve iletişim izni), `listings` (tahmin ve aralık **oluşturma anında dondurulur**), `saved_listings` (bileşik PK), `valuation_history` |
-| `database.py` | Motor ve oturum fabrikası; açılışta `_apply_light_migrations` ile `ALTER TABLE` — mevcut SQLite dosyası veri kaybı olmadan güncellenir |
+| `models.py` | `users` (e-posta/şifre + Google, telefon ve iletişim izni, **rol / galeri adı / galeri logosu**), `listings` (tahmin ve aralık **oluşturma anında dondurulur**), `saved_listings` (bileşik PK), `valuation_history`, `dealer_applications` (galeri başvuruları) |
+| `database.py` | Motor ve oturum fabrikası; açılışta `_apply_light_migrations` ile `ALTER TABLE` — mevcut SQLite dosyası veri kaybı olmadan güncellenir; ardından süper yönetici e-postası `admin` rolüne senkronlanır |
 | `seed.py` | Yalnızca demo kullanıcı. **Sahte ilan, stok fotoğraf veya uydurma fiyat üretilmez** |
 
 ## Çalıştırma

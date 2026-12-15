@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from backend.config import get_settings
-from backend.db.models import User
+from backend.db.models import ROLE_DEALER, DealerApplication, User
 from backend.dependencies import CurrentUser, DbSession
 from backend.schemas import (
     GoogleLoginRequest,
@@ -25,32 +25,57 @@ from backend.security import (
     verify_google_id_token,
     verify_password,
 )
+from backend.services import roles
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _user_out(user: User) -> UserOut:
-    """Kullanıcıyı, telefon uyarısı bayrağıyla birlikte şemaya çevirir.
+def _user_out(user: User, db=None) -> UserOut:
+    """Kullanıcıyı, rol ve telefon uyarısı bayraklarıyla birlikte şemaya çevirir.
 
     ``needs_phone`` yalnızca Google ile gelen ve numarası olmayan kullanıcıyı
-    işaretler: bu kişiler ilan vermeden önce numaralarını eklemeye yönlendirilir.
+    işaretler: bu kişiler ilan vermeden önce numaralarına yönlendirilir.
     E-posta/şifre kaydında numara alanı formda zaten sorulur.
+
+    ``is_super_admin`` ve ``dealer_application_status`` rol kurallarının
+    arayüzde doğru gösterilmesi içindir: süper yöneticinin rol seçicisi
+    kilitlenir, başvurusu bekleyen üye "incelemede" durumunu görür.
     """
     out = UserOut.model_validate(user)
     out.needs_phone = bool(user.google_sub and not user.phone)
+    out.is_super_admin = roles.is_super_admin(user)
+    out.dealer_application_status = _application_status(db, user)
     return out
 
 
-def _token_response(user: User) -> TokenResponse:
+def _application_status(db, user: User) -> str | None:
+    """Kullanıcının **en son** galeri başvurusunun durumu (yoksa ``None``).
+
+    Yalnızca bireysel üyeler için okunur; onaylı galeri ve yönetici için
+    başvuru durumu arayüzde kullanılmaz.
+    """
+    if db is None or user.role == ROLE_DEALER:
+        return None
+
+    row = db.scalars(
+        select(DealerApplication)
+        .where(DealerApplication.user_id == user.id)
+        .order_by(DealerApplication.created_at.desc())
+        .limit(1)
+    ).first()
+    return row.status if row is not None else None
+
+
+def _token_response(user: User, db=None) -> TokenResponse:
     """Kullanıcı için JWT üretip standart yanıt paketini kurar."""
     settings = get_settings()
     token = create_access_token(str(user.id), extra={"email": user.email})
     return TokenResponse(
         access_token=token,
         expires_in=settings.jwt_expires_minutes * 60,
-        user=_user_out(user),
+        user=_user_out(user, db),
     )
 
 
@@ -87,8 +112,11 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
     db.commit()
     db.refresh(user)
 
-    logger.info("Yeni kullanıcı kaydı: id=%s", user.id)
-    return _token_response(user)
+    # Kurucu süper yönetici ilk kez kayıt oluyorsa rolü burada atanır.
+    roles.sync_user_role(db, user)
+
+    logger.info("Yeni kullanıcı kaydı: id=%s rol=%s", user.id, user.role)
+    return _token_response(user, db)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -113,7 +141,9 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
             detail="Hesap devre dışı bırakılmış.",
         )
 
-    return _token_response(user)
+    # Süper yönetici kilidi: her girişte rol kurala göre tazelenir.
+    roles.sync_user_role(db, user)
+    return _token_response(user, db)
 
 
 @router.post("/google", response_model=TokenResponse)
@@ -170,13 +200,15 @@ def google_login(payload: GoogleLoginRequest, db: DbSession) -> TokenResponse:
             detail="Hesap devre dışı bırakılmış.",
         )
 
-    return _token_response(user)
+    # Süper yönetici kilidi: her girişte rol kurala göre tazelenir.
+    roles.sync_user_role(db, user)
+    return _token_response(user, db)
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: CurrentUser) -> UserOut:
+def me(user: CurrentUser, db: DbSession) -> UserOut:
     """Giriş yapmış kullanıcının profilini döndürür."""
-    return _user_out(user)
+    return _user_out(user, db)
 
 
 @router.patch("/me", response_model=UserOut, summary="Profilimi güncelle")
@@ -201,6 +233,18 @@ def update_me(payload: ProfileUpdateRequest, db: DbSession, user: CurrentUser) -
     if "full_name" in changes:
         user.full_name = changes["full_name"]
 
+    if "dealer_name" in changes:
+        # Galeri adı yalnızca dealer (ve yönetici) rolünde anlamlıdır.
+        if user.role not in (ROLE_DEALER, "admin"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Galeri adı yalnızca onaylı galeri hesapları için "
+                    "güncellenebilir. Önce galeri başvurusunda bulunun."
+                ),
+            )
+        user.dealer_name = changes["dealer_name"]
+
     if "allow_phone_contact" in changes and changes["allow_phone_contact"] is not None:
         requested = bool(changes["allow_phone_contact"])
         if requested and not user.phone:
@@ -216,4 +260,4 @@ def update_me(payload: ProfileUpdateRequest, db: DbSession, user: CurrentUser) -
     db.commit()
     db.refresh(user)
     logger.info("Profil güncellendi: id=%s", user.id)
-    return _user_out(user)
+    return _user_out(user, db)

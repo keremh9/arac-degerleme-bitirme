@@ -174,20 +174,22 @@ class RegisterRequest(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
-    """``PATCH /auth/me``: ad soyad, telefon ve telefon iletişim izni."""
+    """``PATCH /auth/me``: ad soyad, telefon, telefon izni ve galeri adı."""
 
     model_config = ConfigDict(extra="forbid")
 
     full_name: str | None = Field(default=None, max_length=200)
     phone: str | None = Field(default=None, max_length=30)
     allow_phone_contact: bool | None = None
+    # Yalnızca 'dealer' rolünde etkilidir; diğer rollerde 403 döner.
+    dealer_name: str | None = Field(default=None, max_length=200)
 
     @field_validator("phone")
     @classmethod
     def _clean_phone(cls, value: str | None) -> str | None:
         return clean_phone(value)
 
-    @field_validator("full_name")
+    @field_validator("full_name", "dealer_name")
     @classmethod
     def _strip_name(cls, value: str | None) -> str | None:
         if value is None:
@@ -224,6 +226,18 @@ class UserOut(BaseModel):
     full_name: str | None
     phone: str | None = None
     allow_phone_contact: bool = False
+    # --- Rol (Faz 3) ------------------------------------------------------
+    # Kendi profilinde rol her zaman görünür: arayüz hesap bilgi kartında
+    # ilan hakkını (3 / 30 / sınırsız) bu değere göre yazar.
+    role: Literal["admin", "dealer", "user"] = "user"
+    dealer_name: str | None = None
+    dealer_logo_url: str | None = None
+    # Kurucu süper yönetici mi? Arayüzde rol seçici kilitli gösterilir ve
+    # hiçbir istek bu hesabın rolünü düşüremez (bkz. ``services/roles.py``).
+    is_super_admin: bool = False
+    # Bekleyen galeri başvurusu varsa durumu ("pending") — arayüz "Başvurunuz
+    # yönetici incelemesinde" durumunu bununla gösterir.
+    dealer_application_status: Literal["pending", "approved", "rejected"] | None = None
     # Google ile giriş yapmış ve henüz telefon eklememiş kullanıcı için
     # arayüzde yönlendirici bir uyarı gösterilir (bkz. ``auth._user_out``).
     needs_phone: bool = False
@@ -384,12 +398,22 @@ class ListingWithMeta(ListingOut):
     detayda satıcının e-posta adresi hiçbir koşulda gösterilmez. Yerine
     yalnızca maskelenmiş ad (``owner_display_name``) ve satıcı açıkça izin
     verdiyse telefon numarası (``owner_phone``) döner.
+
+    Faz 3: kartlardaki "Onaylı Galeri" rozeti ve galeri logosu için satıcının
+    rolü ve galeri kimliği de eklenir. Bunlar herkese açık bilgidir; e-posta
+    veya tam soyad yine gönderilmez.
     """
 
     is_saved: bool = False
     owner_display_name: str = "Satıcı"
     # Satıcı ``allow_phone_contact`` vermediyse daima ``None``.
     owner_phone: str | None = None
+    # --- Satıcı rolü (Faz 3) ----------------------------------------------
+    seller_role: Literal["admin", "dealer", "user"] = "user"
+    # Yalnızca onaylı galeride dolu: kartta baş harf avatarı yerine logo ve
+    # galeri adı gösterilir.
+    dealer_name: str | None = None
+    dealer_logo_url: str | None = None
 
 
 class PricePreviewOut(BaseModel):
@@ -423,6 +447,89 @@ class ListingCompareOut(BaseModel):
 class SavedListingOut(BaseModel):
     listing: ListingOut
     created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Galeri başvurusu ve yönetim (Faz 3)
+# ---------------------------------------------------------------------------
+class DealerApplicationCreate(BaseModel):
+    """``POST /users/me/dealer-application`` gövdesi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dealer_name: str = Field(min_length=2, max_length=200)
+    tax_or_note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("dealer_name")
+    @classmethod
+    def _strip_dealer_name(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) < 2:
+            raise ValueError("Galeri adı en az 2 karakter olmalı.")
+        return text
+
+    @field_validator("tax_or_note")
+    @classmethod
+    def _strip_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        return text or None
+
+
+class DealerApplicationOut(BaseModel):
+    """Başvurunun kullanıcıya ve yöneticiye dönen hâli."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    dealer_name: str
+    tax_or_note: str | None = None
+    status: Literal["pending", "approved", "rejected"]
+    created_at: datetime
+    # Yönetici panelinde başvuranı tanıtmak için (yalnızca yönetim yanıtı).
+    user_full_name: str | None = None
+    user_email: str | None = None
+
+
+class DealerApplicationDecision(BaseModel):
+    """``POST /admin/dealer-applications/{id}/decide`` gövdesi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["approve", "reject"]
+
+
+class AdminUserOut(BaseModel):
+    """Yönetici panelindeki tek üye satırı."""
+
+    id: int
+    email: str
+    full_name: str | None = None
+    role: Literal["admin", "dealer", "user"]
+    dealer_name: str | None = None
+    dealer_logo_url: str | None = None
+    listing_count: int = 0
+    created_at: datetime
+    # Süper yönetici satırında rol seçici kilitli gösterilir.
+    is_super_admin: bool = False
+
+
+class AdminUsersOut(BaseModel):
+    """``GET /admin/users``: üyeler + bekleyen galeri başvuruları."""
+
+    users: list[AdminUserOut]
+    applications: list[DealerApplicationOut]
+    pending_application_count: int = 0
+
+
+class RoleUpdateRequest(BaseModel):
+    """``PATCH /admin/users/{id}/role`` gövdesi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "dealer", "user"]
 
 
 # ---------------------------------------------------------------------------

@@ -52,6 +52,14 @@ export interface SessionValue {
   loginWithGoogle: (idToken: string) => Promise<User>
   /** Ad soyad, telefon ve telefon iletişim izni güncellemesi. */
   updateProfile: (body: ProfileUpdateBody) => Promise<User>
+  /**
+   * Kullanıcıyı sunucudan yeniden okur.
+   *
+   * Rol veya galeri kimliği başka bir yoldan değişmiş olabilir (yönetici
+   * panelinde kendi rolünüz, galeri başvurusunun onaylanması). Menüdeki
+   * rozetlerin ve ilan hakkı göstergesinin tazelenmesi için çağrılır.
+   */
+  refreshUser: () => Promise<User | null>
   logout: () => void
 }
 
@@ -113,6 +121,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return profile
   }, [])
 
+  const refreshUser = useCallback(async () => {
+    if (!getToken()) return null
+    try {
+      const profile = await authApi.me()
+      setUser(profile)
+      return profile
+    } catch {
+      // Oturum geçersizse temizle; ağ hatasında mevcut kullanıcı korunur.
+      return user
+    }
+  }, [user])
+
   const logout = useCallback(() => {
     setToken(null)
     setUser(null)
@@ -126,9 +146,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       register,
       loginWithGoogle,
       updateProfile,
+      refreshUser,
       logout,
     }),
-    [user, loading, login, register, loginWithGoogle, updateProfile, logout],
+    [user, loading, login, register, loginWithGoogle, updateProfile, refreshUser, logout],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

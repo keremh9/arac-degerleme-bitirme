@@ -46,7 +46,22 @@ import { SkeletonBlock } from './ui'
 export interface CreateListingPageProps {
   /** Rapor sayfasından gelen hazır araç (üst çubuktan gelindiyse null). */
   prefill: PrefillVehicle | null
-  /** Başarılı yayından sonra vitrine götürür. */
+  /**
+   * Düzenleme modu: mevcut ilanın kimliği ve alanları.
+   *
+   * Verilirse sayfa başlığı "İlanı Düzenle" olur, form mevcut değerlerle
+   * açılır ve "Kaydet" `PATCH /listings/{id}` çağırır. Fotoğraf yükleme aynı
+   * akışı kullanır; kapak seçimi korunur.
+   */
+  edit?: {
+    id: number
+    title: string | null
+    description: string | null
+    asking_price: number
+    city: string | null
+    photo_urls: string[]
+  } | null
+  /** Başarılı yayından/düzenlemeden sonra vitrine götürür. */
   onPublished: () => void
   /** "Vazgeç" */
   onCancel: () => void
@@ -60,7 +75,8 @@ interface Estimate {
 
 const NO_ESTIMATE: Estimate = { loading: false, error: null, data: null }
 
-export function CreateListingPage({ prefill, onPublished, onCancel }: CreateListingPageProps) {
+export function CreateListingPage({ prefill, edit, onPublished, onCancel }: CreateListingPageProps) {
+  const editing = Boolean(edit)
   // --- Araç ---------------------------------------------------------------
   const [vehicle, setVehicle] = useState<PickedVehicle>(() =>
     prefill
@@ -79,13 +95,24 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
   const [pickerReady, setPickerReady] = useState(Boolean(prefill?.teknik))
 
   // --- İlan bilgileri -----------------------------------------------------
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [priceText, setPriceText] = useState('')
-  const [city, setCity] = useState('')
+  const [title, setTitle] = useState(edit?.title ?? '')
+  const [description, setDescription] = useState(edit?.description ?? '')
+  const [priceText, setPriceText] = useState(
+    edit ? formatPriceInput(String(Math.round(edit.asking_price))) : '',
+  )
+  const [city, setCity] = useState(edit?.city ?? '')
 
   // --- Fotoğraflar --------------------------------------------------------
-  const [photos, setPhotos] = useState<PhotoItem[]>([])
+  // Düzenlemede mevcut fotoğraflar hazır gelir (file: null → yeniden
+  // yüklenmez, mevcut URL korunur).
+  const [photos, setPhotos] = useState<PhotoItem[]>(() =>
+    (edit?.photo_urls ?? []).map((url, index) => ({
+      url,
+      file: null,
+      preview: url,
+      name: `Fotoğraf ${index + 1}`,
+    })),
+  )
   const [coverIndex, setCoverIndex] = useState(0)
   const [photoError, setPhotoError] = useState<string | null>(null)
 
@@ -97,7 +124,7 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
   const [publishError, setPublishError] = useState<string | null>(null)
   const [step, setStep] = useState<string | null>(null)
 
-  const [touchedTitle, setTouchedTitle] = useState(false)
+  const [touchedTitle, setTouchedTitle] = useState(Boolean(edit))
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -186,7 +213,7 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
     !publishing &&
     !estimate.loading
 
-  // --- Yayınla ------------------------------------------------------------
+  // --- Yayınla / Kaydet ---------------------------------------------------
   const publish = useCallback(async () => {
     if (!canPublish || askPrice === null) return
 
@@ -194,44 +221,64 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
     setPublishError(null)
 
     try {
-      // 1) Fotoğraflar (varsa) yüklenir.
-      let urls: string[] = []
+      // 1) Yalnızca **yeni** dosyalar yüklenir; mevcut fotoğraf URL'leri
+      //    (düzenlemede) olduğu gibi korunur.
       const pending = photos.filter((photo) => photo.file !== null)
+      let uploaded: string[] = []
       if (pending.length > 0) {
         setStep('Fotoğraflar yükleniyor…')
-        urls = await listingsApi.uploadPhotos(pending.map((photo) => photo.file!))
+        uploaded = await listingsApi.uploadPhotos(pending.map((photo) => photo.file!))
       }
 
-      // Kapak seçimi: yüklenen URL'ler fotoğraf sırasını korur.
-      const ordered = [...urls]
+      // Fotoğraf sırası: her öğe ya mevcut URL ya da taze yüklenen URL'dir.
+      // Yüklenenler `uploaded` kuyruğundan sırayla çekilir.
+      const queue = [...uploaded]
+      const ordered = photos
+        .map((photo) => photo.url ?? queue.shift() ?? null)
+        .filter((url): url is string => Boolean(url))
+
+      // Kapak seçimi: seçilen fotoğraf listenin başına alınır.
       if (ordered.length > 1 && coverIndex > 0 && coverIndex < ordered.length) {
         const [cover] = ordered.splice(coverIndex, 1)
         if (cover) ordered.unshift(cover)
       }
 
-      // 2) İlan oluşturulur.
-      setStep('İlan yayınlanıyor…')
-      await listingsApi.create({
-        brand: vehicle.marka,
-        model: vehicle.model,
-        model_year: vehicle.yil ?? 0,
-        km: vehicle.km,
-        engine_cc: teknikNumber(vehicle.teknik, 'engine_cc'),
-        engine_power_hp: teknikNumber(vehicle.teknik, 'engine_power_hp'),
-        door_count: teknikNumber(vehicle.teknik, 'door_count'),
-        equipment: vehicle.paket,
-        fuel_type: teknikText(vehicle.teknik, 'fuel_type'),
-        transmission: vehicle.vites || teknikText(vehicle.teknik, 'transmission'),
-        body_type: teknikText(vehicle.teknik, 'body_type'),
-        drive_type: teknikText(vehicle.teknik, 'drive_type'),
-        city: city || null,
-        damage_record: vehicle.agirHasar ? 1 : 0,
-        damage_unspecified: 0,
-        asking_price: askPrice,
-        title: title.trim() || suggestedTitle || null,
-        description: description.trim() || null,
-        photo_urls: ordered,
-      })
+      if (editing && edit) {
+        // 2a) Düzenleme: var olan ilan güncellenir. Araç künyesi değiştirilmez
+        //     (model tahmini aracın kimliğine bağlıdır); fiyat ve metin alanları
+        //     güncellenir, bu yüzden fırsat etiketi sunucuda yeniden hesaplanır.
+        setStep('Değişiklikler kaydediliyor…')
+        await listingsApi.update(edit.id, {
+          asking_price: askPrice,
+          title: title.trim() || suggestedTitle || null,
+          description: description.trim() || null,
+          photo_urls: ordered,
+        })
+      } else {
+        // 2b) Yeni ilan.
+        setStep('İlan yayınlanıyor…')
+        await listingsApi.create({
+          brand: vehicle.marka,
+          model: vehicle.model,
+          model_year: vehicle.yil ?? 0,
+          km: vehicle.km,
+          engine_cc: teknikNumber(vehicle.teknik, 'engine_cc'),
+          engine_power_hp: teknikNumber(vehicle.teknik, 'engine_power_hp'),
+          door_count: teknikNumber(vehicle.teknik, 'door_count'),
+          equipment: vehicle.paket,
+          fuel_type: teknikText(vehicle.teknik, 'fuel_type'),
+          transmission: vehicle.vites || teknikText(vehicle.teknik, 'transmission'),
+          body_type: teknikText(vehicle.teknik, 'body_type'),
+          drive_type: teknikText(vehicle.teknik, 'drive_type'),
+          city: city || null,
+          damage_record: vehicle.agirHasar ? 1 : 0,
+          damage_unspecified: 0,
+          asking_price: askPrice,
+          title: title.trim() || suggestedTitle || null,
+          description: description.trim() || null,
+          photo_urls: ordered,
+        })
+      }
 
       setStep(null)
       onPublished()
@@ -240,7 +287,9 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
       setPublishError(
         error instanceof ApiError || error instanceof Error
           ? error.message
-          : 'İlan yayınlanamadı. Lütfen yeniden deneyin.',
+          : editing
+            ? 'İlan güncellenemedi. Lütfen yeniden deneyin.'
+            : 'İlan yayınlanamadı. Lütfen yeniden deneyin.',
       )
       setPublishing(false)
     }
@@ -250,6 +299,8 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
     city,
     coverIndex,
     description,
+    edit,
+    editing,
     onPublished,
     photos,
     suggestedTitle,
@@ -265,10 +316,11 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
   return (
     <div className="shell listing-form">
       <div className="page-head">
-        <h1>İlan Ver</h1>
+        <h1>{editing ? 'İlanı Düzenle' : 'İlan Ver'}</h1>
         <p>
-          Aracınızın bilgilerini katalogdan seçin, fiyatınızı yazın ve gerçek
-          fotoğraflarınızı ekleyin. İlanınız İlanlar sayfasında yayımlanır.
+          {editing
+            ? 'Fiyatı, başlığı, açıklamayı ve fotoğrafları güncelleyebilirsiniz. Araç künyesi (marka, model, yıl, paket) sabittir: model tahmini aracın kimliğine bağlıdır.'
+            : 'Aracınızın bilgilerini katalogdan seçin, fiyatınızı yazın ve gerçek fotoğraflarınızı ekleyin. İlanınız İlanlar sayfasında yayımlanır.'}
         </p>
       </div>
 
@@ -448,7 +500,11 @@ export function CreateListingPage({ prefill, onPublished, onCancel }: CreateList
               onClick={publish}
               disabled={!canPublish}
             >
-              {publishing ? (step ?? 'Yayınlanıyor…') : 'İlanı Yayınla'}
+              {publishing
+                ? (step ?? (editing ? 'Kaydediliyor…' : 'Yayınlanıyor…'))
+                : editing
+                  ? 'Değişiklikleri Kaydet'
+                  : 'İlanı Yayınla'}
             </button>
           </div>
         </div>

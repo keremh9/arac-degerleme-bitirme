@@ -16,7 +16,7 @@ from backend.config import get_settings
 from backend.db.database import get_session_factory, init_db
 from backend.db.models import Listing
 from backend.db.seed import seed_database
-from backend.routers import auth, listings, saved, valuation
+from backend.routers import admin, auth, listings, saved, users, valuation
 from backend.schemas import HealthOut
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,8 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(admin.router)
     app.include_router(valuation.router)
     app.include_router(listings.router)
     app.include_router(saved.router)
@@ -84,8 +86,8 @@ def create_app() -> FastAPI:
     # Klasör açılışta oluşturulur; StaticFiles mevcut olmayan bir klasörle
     # kurulamayacağı için burada hazırlanır.
     uploads_dir = Path(settings.uploads_dir)
-    uploads_listings = uploads_dir / "listings"
-    uploads_listings.mkdir(parents=True, exist_ok=True)
+    (uploads_dir / "listings").mkdir(parents=True, exist_ok=True)
+    (uploads_dir / "logos").mkdir(parents=True, exist_ok=True)
     app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
     @app.get("/health", response_model=HealthOut, tags=["system"], summary="Servis sağlığı")

@@ -18,17 +18,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ApiError, listingsApi, priceStatus, savedApi } from '../api/client'
-import type { ListingDetail } from '../api/types'
+import type { ListingDetail, Role } from '../api/types'
 import { formatKm, formatPercent, formatPrice, formatSignedPrice, formatYear } from '../lib/format'
 import { Lightbox } from './Lightbox'
+import { SellerIdentity } from './SellerIdentity'
 import { ErrorState, SkeletonRows } from './ui'
 
 export interface ListingDetailPageProps {
   listingId: number
   /** Giriş yapmış kullanıcının kimliği; ziyaretçide null. */
   userId: number | null
+  /** Giriş yapan kullanıcının rolü — admin tüm ilanları yönetebilir. */
+  userRole?: Role | null
   onBack: () => void
   onRequireAuth: () => void
+  /** Sahip/admin: ilanı düzenle (ilan verme sayfası o ilanla açılır). */
+  onEdit?: (listingId: number) => void
+  /** Sahip/admin: ilanı sil ve vitrine dön. */
+  onDeleted?: (listingId: number) => void
 }
 
 /**
@@ -59,8 +66,11 @@ function PhoneIcon() {
 export function ListingDetailPage({
   listingId,
   userId,
+  userRole = null,
   onBack,
   onRequireAuth,
+  onEdit,
+  onDeleted,
 }: ListingDetailPageProps) {
   const [detail, setDetail] = useState<ListingDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -128,6 +138,30 @@ export function ListingDetailPage({
 
   const status = detail ? priceStatus(detail) : null
 
+  // Düzenle/Sil yalnızca ilan sahibine veya admin'e (bkz. backend
+  // `roles.can_manage_listing`). Başkasının ilanında bu butonlar çizilmez.
+  const canManage = detail
+    ? userRole === 'admin' || (userId !== null && detail.owner_id === userId)
+    : false
+
+  const removeListing = useCallback(async () => {
+    if (!detail) return
+    const confirmed = window.confirm(
+      `“${detail.title ?? `${detail.brand} ${detail.model}`}” ilanı kalıcı olarak silinecek. Onaylıyor musunuz?`,
+    )
+    if (!confirmed) return
+    try {
+      await listingsApi.remove(detail.id)
+      onDeleted?.(detail.id)
+    } catch (caught) {
+      setSaveError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'İlan silinemedi.',
+      )
+    }
+  }, [detail, onDeleted])
+
   // Sayfa başlığı ilan adını taşısın (paylaşılabilir bağlantı, sekme başlığı).
   useEffect(() => {
     if (!detail) return
@@ -164,12 +198,36 @@ export function ListingDetailPage({
       ) : (
         <>
           <div className="detail-page-title">
-            <h1>{title}</h1>
-            <p className="detail-page-meta">
-              {detail.brand} {detail.model} · {formatYear(detail.model_year)}
-              {detail.equipment ? ` · ${detail.equipment}` : ''}
-              {detail.city ? ` · ${detail.city}` : ''}
-            </p>
+            <div className="detail-page-title-main">
+              <h1>{title}</h1>
+              <p className="detail-page-meta">
+                {detail.brand} {detail.model} · {formatYear(detail.model_year)}
+                {detail.equipment ? ` · ${detail.equipment}` : ''}
+                {detail.city ? ` · ${detail.city}` : ''}
+              </p>
+            </div>
+
+            {/* Sahip/admin: kompakt Düzenle ve Sil. */}
+            {canManage ? (
+              <div className="detail-owner-actions">
+                {onEdit ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onEdit(detail.id)}
+                  >
+                    Düzenle
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={removeListing}
+                >
+                  Sil
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <div className="detail-layout detail-layout-page">
@@ -329,15 +387,29 @@ export function ListingDetailPage({
               <section className="card detail-seller-card">
                 <h2 className="detail-subtitle">Satıcı</h2>
                 <div className="seller-row">
-                  <span className="seller-avatar" aria-hidden="true">
-                    {detail.owner_display_name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <div>
-                    <p className="seller-name">{detail.owner_display_name}</p>
-                    <p className="seller-note">
+                  {/* Onaylı galeride galeri logosu + adı, bireyselde maskelenmiş
+                      ad + baş harf avatarı (bkz. SellerIdentity). */}
+                  <SellerIdentity
+                    displayName={detail.owner_display_name}
+                    role={detail.seller_role}
+                    dealerName={detail.dealer_name}
+                    dealerLogoUrl={detail.dealer_logo_url}
+                    size="md"
+                    showBadge={false}
+                  />
+                </div>
+                <div className="seller-badge-line">
+                  {detail.seller_role === 'dealer' ? (
+                    <>
+                      <span className="seller-note">Onaylı galeri hesabı</span>
+                    </>
+                  ) : detail.seller_role === 'admin' ? (
+                    <span className="seller-note">Platform yöneticisi</span>
+                  ) : (
+                    <span className="seller-note">
                       {detail.seller_type ?? 'Sahibinden'} · İlan sahibi
-                    </p>
-                  </div>
+                    </span>
+                  )}
                 </div>
 
                 {/* "Ara": yalnızca satıcı telefonla iletişime izin verdiyse. */}

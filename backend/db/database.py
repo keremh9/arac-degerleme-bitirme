@@ -73,6 +73,24 @@ def init_db() -> None:
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
     _apply_light_migrations(engine)
+    _sync_super_admin()
+
+
+def _sync_super_admin() -> None:
+    """Açılışta kurucu süper yöneticinin rolünü ``admin``'e çeker.
+
+    Göçlerden **sonra** çağrılır: ``role`` sütunu yeni eklenmiş olabilir.
+    Hata uygulamayı düşürmez; yalnızca günlüğe yazılır.
+    """
+    from backend.services.roles import sync_super_admin
+
+    session = get_session_factory()()
+    try:
+        sync_super_admin(session)
+    except Exception:  # noqa: BLE001 - rol senkronizasyonu açılışı engellemesin
+        logger.exception("Süper yönetici rolü senkronize edilemedi.")
+    finally:
+        session.close()
 
 
 # Faz 2 ile eklenen sütunlar. ``create_all`` yalnızca **yeni** tabloları kurar;
@@ -86,6 +104,11 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "users": [
         ("phone", "VARCHAR(30)"),
         ("allow_phone_contact", "BOOLEAN NOT NULL DEFAULT 0"),
+        # Faz 3: rol tabanlı yetkilendirme. NOT NULL + varsayılan 'user'
+        # olduğu için mevcut tüm hesaplar bireysel üye olarak kalır.
+        ("role", "VARCHAR(16) NOT NULL DEFAULT 'user'"),
+        ("dealer_name", "VARCHAR(200)"),
+        ("dealer_logo_url", "VARCHAR(500)"),
     ],
 }
 

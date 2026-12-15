@@ -1,30 +1,32 @@
 // İlanlar vitrini (#/ilanlar).
 //
-// Vitrin herkese açıktır: gerçek kullanıcıların yüklediği ilanlar 3 sütunlu
-// grid'de listelenir. Hiç ilan yoksa sahte veri gösterilmez; kurumsal bir boş
-// durum kartı ve "İlk İlanı Oluştur" düğmesi çıkar.
+// Vitrin herkese açıktır: gerçek kullanıcıların yüklediği ilanlar **4 sütunlu
+// kompakt** ızgarada listelenir (bkz. ListingCard). Hiç ilan yoksa sahte veri
+// gösterilmez; kurumsal bir boş durum kartı ve "İlk İlanı Oluştur" düğmesi
+// çıkar.
 //
-// Kart üzerinde: gerçek kapak fotoğrafı (+ fotoğraf sayısı rozeti), başlık ve
-// araç künyesi, şehir, satış fiyatı, modele göre durum etiketi ve üyeler için
-// "Kaydet". İlan sahibi kendi kartında "İlanı Sil" görür.
+// Faz 3 değişiklikleri:
+//   * Kartlarda "Kaydet" düğmesi **yoktur**; kaydetme yalnızca ilan detayında.
+//   * Filtre çubuğunda "Sadece Onaylı Galeriler" seçeneği (`only_dealers`).
+//   * Düzenle / Sil ikonları yalnızca ilan sahibine veya admin'e görünür.
 //
-// Faz 2.5: kart tıklaması artık pencere açmaz; tam sayfa ilan detayına
-// (`#/ilan/<id>`) gider. Detayın kendi sayfası `ListingDetailPage.tsx`'tedir.
-//
-// Satıcı gizliliği: kartlarda yalnızca maskelenmiş ad ("Kerem H.") görünür;
-// e-posta ve tam soyad hiçbir yerde yazılmaz (sunucu da göndermez).
+// Satıcı gizliliği: kartlarda maskelenmiş ad ("Kerem H.") veya onaylı
+// galeride ticari ünvan görünür; e-posta ve tam soyad hiçbir yerde yazılmaz
+// (sunucu da göndermez).
 
 import { useCallback, useEffect, useState } from 'react'
 
-import { ApiError, listingsApi, savedApi } from '../api/client'
-import type { ListingWithMeta } from '../api/types'
+import { ApiError, listingsApi } from '../api/client'
+import type { ListingWithMeta, Role } from '../api/types'
 import { EmptyState, ErrorState, SkeletonRows } from './ui'
 import { ListingCard } from './ListingCard'
 
 export interface ListingsPageProps {
   /** Giriş yapmış kullanıcının kimliği; ziyaretçide null. */
   userId: number | null
-  /** Giriş yoksa kaydetme/silme için üyelik penceresi açılır. */
+  /** Giriş yapan kullanıcının rolü (Düzenle/Sil görünürlüğü için). */
+  userRole?: Role | null
+  /** Giriş yoksa işlem için üyelik penceresi açılır. */
   onRequireAuth: () => void
   onCreateListing: () => void
   /** Yalnızca kendi ilanlarını gösterme modu ("İlanlarım"). */
@@ -34,16 +36,20 @@ export interface ListingsPageProps {
   refreshKey: number
   /** Karta tıklandığında: tam sayfa ilan detayına gider (#/ilan/<id>). */
   onOpenListing: (listingId: number) => void
+  /** Düzenle ikonu: ilan verme sayfasına o ilanla gider. */
+  onEditListing?: (listingId: number) => void
 }
 
 export function ListingsPage({
   userId,
+  userRole = null,
   onRequireAuth,
   onCreateListing,
   mineOnly,
   onToggleMine,
   refreshKey,
   onOpenListing,
+  onEditListing,
 }: ListingsPageProps) {
   const [items, setItems] = useState<ListingWithMeta[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -51,6 +57,9 @@ export function ListingsPage({
   const [retry, setRetry] = useState(0)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [onlyDealers, setOnlyDealers] = useState(false)
+
+  const isAdmin = userRole === 'admin'
 
   // --- Liste --------------------------------------------------------------
   useEffect(() => {
@@ -65,7 +74,10 @@ export function ListingsPage({
     setError(null)
 
     listingsApi
-      .list({ owner_me: mineOnly }, controller.signal)
+      .list(
+        { owner_me: mineOnly, only_dealers: onlyDealers },
+        controller.signal,
+      )
       .then((data) => {
         setItems(data)
         setLoading(false)
@@ -78,42 +90,9 @@ export function ListingsPage({
 
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mineOnly, refreshKey, retry, userId])
+  }, [mineOnly, onlyDealers, refreshKey, retry, userId])
 
   const reload = useCallback(() => setRetry((value) => value + 1), [])
-
-  // --- Kaydet / kaydı kaldır ---------------------------------------------
-  const toggleSaved = useCallback(
-    async (listing: ListingWithMeta) => {
-      if (userId === null) {
-        onRequireAuth()
-        return
-      }
-      setBusyId(listing.id)
-      setActionError(null)
-      try {
-        if (listing.is_saved) await savedApi.remove(listing.id)
-        else await savedApi.save(listing.id)
-
-        setItems((current) =>
-          current
-            ? current.map((item) =>
-                item.id === listing.id ? { ...item, is_saved: !listing.is_saved } : item,
-              )
-            : current,
-        )
-      } catch (caught) {
-        setActionError(
-          caught instanceof ApiError || caught instanceof Error
-            ? caught.message
-            : 'İşlem tamamlanamadı.',
-        )
-      } finally {
-        setBusyId(null)
-      }
-    },
-    [onRequireAuth, userId],
-  )
 
   // --- Sil ----------------------------------------------------------------
   const remove = useCallback(
@@ -149,12 +128,24 @@ export function ListingsPage({
           <h1>{mineOnly ? 'İlanlarım' : 'İlanlar'}</h1>
           <p>
             {mineOnly
-              ? 'Yayımladığınız ilanlar. Bir ilanı silebilir, detayını açabilirsiniz.'
+              ? 'Yayımladığınız ilanlar. Bir ilanı düzenleyebilir, silebilir veya detayını açabilirsiniz.'
               : 'Satıcıların yayımladığı gerçek araç ilanları. Kartın üzerine tıklayarak fotoğraflara, açıklamaya ve 2026 gider özetine ulaşın.'}
           </p>
         </div>
 
         <div className="page-head-actions">
+          {/* Sadece onaylı galeriler: vitrinde kurumsal satıcıya odaklanma. */}
+          {!mineOnly ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setOnlyDealers((value) => !value)}
+              aria-pressed={onlyDealers}
+            >
+              {onlyDealers ? '✓ Sadece Onaylı Galeriler' : 'Sadece Onaylı Galeriler'}
+            </button>
+          ) : null}
+
           {userId !== null ? (
             <button
               type="button"
@@ -182,9 +173,9 @@ export function ListingsPage({
 
       {loading ? (
         <div className="listing-grid">
-          {[0, 1, 2].map((index) => (
-            <div className="card" style={{ padding: 'var(--space-5)' }} key={index}>
-              <SkeletonRows rows={4} label="İlanlar yükleniyor" />
+          {[0, 1, 2, 3].map((index) => (
+            <div className="card" style={{ padding: 'var(--space-4)' }} key={index}>
+              <SkeletonRows rows={3} label="İlanlar yükleniyor" />
             </div>
           ))}
         </div>
@@ -201,16 +192,30 @@ export function ListingsPage({
         </ErrorState>
       ) : items && items.length === 0 ? (
         <EmptyState
-          title={mineOnly ? 'Henüz ilanınız yok' : 'Henüz yayımlanmış ilan yok'}
+          title={
+            mineOnly
+              ? 'Henüz ilanınız yok'
+              : onlyDealers
+                ? 'Onaylı galeri ilanı yok'
+                : 'Henüz yayımlanmış ilan yok'
+          }
           action={
-            <button type="button" className="btn btn-primary" onClick={onCreateListing}>
-              İlk İlanı Oluştur
-            </button>
+            onlyDealers ? (
+              <button type="button" className="btn btn-primary" onClick={() => setOnlyDealers(false)}>
+                Tüm İlanları Göster
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={onCreateListing}>
+                İlk İlanı Oluştur
+              </button>
+            )
           }
         >
           {mineOnly
             ? 'İlk ilanınızı oluşturduğunuzda burada listelenecek.'
-            : 'Vitrin gerçek satıcı ilanlarıyla dolar. İlk ilanı siz oluşturun: aracınızı katalogdan seçin, fiyatınızı yazın ve fotoğraflarınızı ekleyin.'}
+            : onlyDealers
+              ? 'Şu anda onaylı galeri hesabından yayımlanmış ilan bulunmuyor.'
+              : 'Vitrin gerçek satıcı ilanlarıyla dolar. İlk ilanı siz oluşturun: aracınızı katalogdan seçin, fiyatınızı yazın ve fotoğraflarınızı ekleyin.'}
         </EmptyState>
       ) : (
         <div className="listing-grid">
@@ -219,15 +224,15 @@ export function ListingsPage({
               key={listing.id}
               listing={listing}
               isOwner={userId !== null && listing.owner_id === userId}
+              isAdmin={isAdmin}
               busy={busyId === listing.id}
               onOpen={() => onOpenListing(listing.id)}
-              onToggleSaved={() => toggleSaved(listing)}
+              onEdit={onEditListing ? () => onEditListing(listing.id) : undefined}
               onRemove={() => remove(listing)}
             />
           ))}
         </div>
       )}
-
     </div>
   )
 }

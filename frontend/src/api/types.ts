@@ -236,6 +236,19 @@ export interface MarketTrends {
 // ---------------------------------------------------------------------------
 // Üyelik
 // ---------------------------------------------------------------------------
+/**
+ * Üçlü yetki modeli.
+ *
+ * | Rol      | İlan hakkı | Yetki                                        |
+ * |----------|-----------|-----------------------------------------------|
+ * | `user`   | 3 aktif   | Kendi ilanları                                |
+ * | `dealer` | 30 aktif  | Kendi ilanları + galeri kimliği/logo          |
+ * | `admin`  | sınırsız  | Tüm ilanlar + üye ve galeri yönetimi          |
+ */
+export type Role = 'admin' | 'dealer' | 'user'
+
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected'
+
 export interface User {
   id: number
   email: string
@@ -243,6 +256,19 @@ export interface User {
   /** Sunucudan okunabilir biçimde gelir (örn. "0532 123 45 67"). */
   phone: string | null
   allow_phone_contact: boolean
+  /** Üçlü yetki modelindeki rol (bkz. `Role`). */
+  role: Role
+  /** Onaylı galeri ticari ünvanı; yalnızca `dealer` rolünde dolu. */
+  dealer_name: string | null
+  /** `/uploads/logos/...` yolu; yüklenmemişse null. */
+  dealer_logo_url: string | null
+  /**
+   * Kurucu süper yönetici mi? Arayüzde rol seçici kilitli gösterilir;
+   * hiçbir istek bu hesabın rolünü düşüremez.
+   */
+  is_super_admin: boolean
+  /** En son galeri başvurusunun durumu; hiç başvurmadıysa null. */
+  dealer_application_status: ApplicationStatus | null
   /**
    * Google ile giriş yapmış ve telefonu olmayan kullanıcı. Arayüz bu kişiye
    * numarasını eklemesi için yönlendirici bir uyarı gösterir.
@@ -257,6 +283,8 @@ export interface ProfileUpdateBody {
   full_name?: string | null
   phone?: string | null
   allow_phone_contact?: boolean
+  /** Yalnızca `dealer`/`admin` rolünde kabul edilir (aksi hâlde 403). */
+  dealer_name?: string | null
 }
 
 export interface TokenResponse {
@@ -326,6 +354,12 @@ export interface ListingWithMeta extends Listing {
   owner_display_name: string
   /** Yalnızca satıcı telefonla iletişime izin verdiyse dolu. */
   owner_phone: string | null
+  /** Satıcının rolü — kartlardaki "✓ Onaylı Galeri" rozetini belirler. */
+  seller_role: Role
+  /** Yalnızca `seller_role === 'dealer'` ise dolu. */
+  dealer_name: string | null
+  /** Galeri logosu (`/uploads/logos/...`); yoksa baş harf avatarı çizilir. */
+  dealer_logo_url: string | null
 }
 
 export interface ListingComparison {
@@ -355,9 +389,61 @@ export interface ListingCreateBody extends VehicleInput {
   photo_urls?: string[]
 }
 
+/** Kısmi güncelleme gövdesi (`PATCH /listings/{id}`). */
+export interface ListingUpdateBody {
+  asking_price?: number
+  title?: string | null
+  description?: string | null
+  photo_url?: string | null
+  photo_urls?: string[]
+  km?: number
+  model_year?: number
+  damage_record?: number
+  damage_unspecified?: number
+  is_active?: boolean
+}
+
 export interface SavedListing {
   listing: Listing
   created_at: string
+}
+
+// ---------------------------------------------------------------------------
+// Galeri başvurusu ve yönetim (Faz 3)
+// ---------------------------------------------------------------------------
+export interface DealerApplication {
+  id: number
+  user_id: number
+  dealer_name: string
+  tax_or_note: string | null
+  status: ApplicationStatus
+  created_at: string
+  /** Yönetim listesinde başvuranı tanıtmak için. */
+  user_full_name: string | null
+  user_email: string | null
+}
+
+export interface DealerApplicationBody {
+  dealer_name: string
+  tax_or_note?: string | null
+}
+
+export interface AdminUser {
+  id: number
+  email: string
+  full_name: string | null
+  role: Role
+  dealer_name: string | null
+  dealer_logo_url: string | null
+  listing_count: number
+  created_at: string
+  is_super_admin: boolean
+}
+
+export interface AdminUsers {
+  users: AdminUser[]
+  applications: DealerApplication[]
+  pending_application_count: number
 }
 
 

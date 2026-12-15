@@ -44,7 +44,20 @@ export function SavedListingsPage({
     savedApi
       .list(controller.signal)
       .then((rows) => {
-        setItems(rows.map((row) => ({ ...row.listing, is_saved: true, owner_display_name: '', owner_phone: null })))
+        // Faz 3: kompakt kart satıcı rolü ve galeri kimliği bekler. Sunucu
+        // bu alanları `SavedListingOut` içinde göndermiyor; gizlilik gereği
+        // bireysel varsayılanla doldurulur ve rozet çizilmez.
+        setItems(
+          rows.map((row) => ({
+            ...row.listing,
+            is_saved: true,
+            owner_display_name: '',
+            owner_phone: null,
+            seller_role: 'user' as const,
+            dealer_name: null,
+            dealer_logo_url: null,
+          })),
+        )
         setLoading(false)
       })
       .catch((caught: unknown) => {
@@ -131,9 +144,7 @@ export function SavedListingsPage({
               isOwner={false}
               busy={busyId === listing.id}
               onOpen={() => onOpenListing(listing.id)}
-              onToggleSaved={() => remove(listing)}
-              onRemove={() => undefined}
-              savedLabel="Kaydı Kaldır"
+              onRemove={() => remove(listing)}
             />
           ))}
         </div>

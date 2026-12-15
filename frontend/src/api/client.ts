@@ -6,16 +6,21 @@
 // taşımak zorunda kalmaz.
 
 import type {
+  AdminUser,
+  AdminUsers,
   CatalogList,
   CatalogQuery,
   CatalogSpecs,
   CatalogSpecsQuery,
   ComparableResponse,
+  DealerApplication,
+  DealerApplicationBody,
   Explanation,
   GiderOzeti,
   Listing,
   ListingCreateBody,
   ListingDetail,
+  ListingUpdateBody,
   ListingWithMeta,
   LoginBody,
   MarketTrends,
@@ -23,6 +28,7 @@ import type {
   PredictBody,
   ProfileUpdateBody,
   RegisterBody,
+  Role,
   SavedListing,
   TokenResponse,
   User,
@@ -131,7 +137,7 @@ async function toApiError(response: Response): Promise<ApiError> {
 // Temel istek
 // ---------------------------------------------------------------------------
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
   /** multipart/form-data gövdesi; verilirse `body` yok sayılır. */
@@ -250,7 +256,13 @@ export const authApi = {
 export const listingsApi = {
   /** Ziyaretçiye açık vitrin; giriş yapmışsa "kaydedildi mi" bilgisi de gelir. */
   list: (
-    params: { owner_me?: boolean; limit?: number; offset?: number } = {},
+    params: {
+      owner_me?: boolean
+      only_dealers?: boolean
+      deals_only?: boolean
+      limit?: number
+      offset?: number
+    } = {},
     signal?: AbortSignal,
   ) => request<ListingWithMeta[]>(`/listings${query(params)}`, { signal }),
 
@@ -276,7 +288,50 @@ export const listingsApi = {
   create: (body: ListingCreateBody) =>
     request<ListingWithMeta>('/listings', { method: 'POST', body }),
 
+  /** Kısmi güncelleme. Sunucu `PATCH` ve `PUT` yollarının ikisini de kabul eder. */
+  update: (id: number, body: ListingUpdateBody) =>
+    request<ListingWithMeta>(`/listings/${id}`, { method: 'PATCH', body }),
+
   remove: (id: number) => request<void>(`/listings/${id}`, { method: 'DELETE' }),
+}
+
+// --- Galeri hesabı ---------------------------------------------------------
+export const dealerApi = {
+  /** Galeri logosu yükler (yalnızca `dealer`/`admin`; PNG/JPG/WebP, 2 MB). */
+  uploadLogo: async (file: File, signal?: AbortSignal) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return request<User>('/users/me/dealer-logo', { method: 'POST', form, signal })
+  },
+
+  /** Onaylı galeri başvurusu gönderir (bireysel üye). */
+  apply: (body: DealerApplicationBody) =>
+    request<DealerApplication>('/users/me/dealer-application', { method: 'POST', body }),
+
+  /** Kullanıcının en son başvurusu; hiç başvurmadıysa null. */
+  latestApplication: (signal?: AbortSignal) =>
+    request<DealerApplication | null>('/users/me/dealer-application', { signal }),
+}
+
+// --- Yönetim (yalnızca admin) ---------------------------------------------
+export const adminApi = {
+  /** Üyeler + bekleyen galeri başvuruları. */
+  users: (params: { q?: string } = {}, signal?: AbortSignal) =>
+    request<AdminUsers>(`/admin/users${query(params)}`, { signal }),
+
+  /** Üyenin rolünü kalıcı olarak değiştirir. */
+  setRole: (userId: number, role: Role) =>
+    request<AdminUser>(`/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { role },
+    }),
+
+  /** Galeri başvurusunu onaylar veya reddeder. */
+  decide: (applicationId: number, action: 'approve' | 'reject') =>
+    request<DealerApplication>(`/admin/dealer-applications/${applicationId}/decide`, {
+      method: 'POST',
+      body: { action },
+    }),
 }
 
 // --- Kaydedilenler ---------------------------------------------------------

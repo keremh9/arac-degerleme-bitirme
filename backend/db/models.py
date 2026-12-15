@@ -1,10 +1,11 @@
 """SQLAlchemy ORM modelleri.
 
-Şema dört tablodan oluşur:
+Şema beş tablodan oluşur:
 
 * ``users`` — klasik e-posta/şifre hesabı ve/veya Google hesabı. Aynı kişi iki
   yolla da giriş yapabilsin diye ``google_sub`` benzersiz ama nullable'dır;
-  e-posta ikinci bir bağ olarak kullanılır.
+  e-posta ikinci bir bağ olarak kullanılır. ``role`` sütunu üçlü yetki
+  modelini taşır (``admin`` | ``dealer`` | ``user``).
 * ``listings`` — satıcının ilanı. Model tahmini, güven aralığı ve fırsat
   göstergeleri ilan **oluşturulduğu anda dondurulur** (snapshot). Böylece
   model güncellendiğinde geçmiş ilanların "fırsat" etiketi sessizce değişmez.
@@ -12,6 +13,8 @@
   anahtar, aynı ilanın iki kez kaydedilmesini veritabanı düzeyinde engeller).
 * ``valuation_history`` — her değerleme isteğinin kaydı; piyasa trendi ve
   kullanım analizi için.
+* ``dealer_applications`` — bireysel üyelerin onaylı galeri hesabına geçiş
+  başvurusu (Faz 3 yetkilendirmesi).
 """
 
 from __future__ import annotations
@@ -29,6 +32,31 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# --- Rol sabitleri ---------------------------------------------------------
+# Tek kaynak burasıdır: şema, yetki kuralları ve API şemaları bu üç değeri
+# kullanır. Serbest metin karşılaştırması yapılmaz.
+ROLE_ADMIN = "admin"
+ROLE_DEALER = "dealer"
+ROLE_USER = "user"
+ROLES: tuple[str, ...] = (ROLE_USER, ROLE_DEALER, ROLE_ADMIN)
+
+# Rol başına **aktif** ilan üst sınırı. ``None`` sınırsız demektir.
+LISTING_LIMITS: dict[str, int | None] = {
+    ROLE_USER: 3,
+    ROLE_DEALER: 30,
+    ROLE_ADMIN: None,
+}
+
+# --- Galeri başvurusu durumları -------------------------------------------
+APPLICATION_PENDING = "pending"
+APPLICATION_APPROVED = "approved"
+APPLICATION_REJECTED = "rejected"
+APPLICATION_STATUSES: tuple[str, ...] = (
+    APPLICATION_PENDING,
+    APPLICATION_APPROVED,
+    APPLICATION_REJECTED,
+)
 
 
 def _utcnow() -> datetime:
@@ -67,11 +95,24 @@ class User(Base):
         Boolean, default=False, nullable=False
     )
 
+    # --- Rol tabanlı yetkilendirme (Faz 3) --------------------------------
+    # Üçlü rol modeli. Sütun NOT NULL ve varsayılanı 'user'dır; mevcut tüm
+    # hesaplar hafif göçle bu değeri alır (veri kaybı yok).
+    role: Mapped[str] = mapped_column(
+        String(16), default=ROLE_USER, nullable=False, index=True
+    )
+    # Onaylı galerinin ticari ünvanı ve logosu ('dealer' rolünde anlamlı).
+    dealer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    dealer_logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     listings: Mapped[list[Listing]] = relationship(back_populates="owner", cascade="all, delete-orphan")
     saved: Mapped[list[SavedListing]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    dealer_applications: Mapped[list[DealerApplication]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class Listing(Base):
@@ -183,3 +224,33 @@ class ValuationHistory(Base):
     upper_bound: Mapped[float] = mapped_column(Float, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class DealerApplication(Base):
+    """Bireysel üyenin "Onaylı Galeri" hesabına geçiş başvurusu.
+
+    Akış: üye ``POST /users/me/dealer-application`` ile başvurur (``pending``),
+    yönetici ``POST /admin/dealer-applications/{id}/decide`` ile sonuçlandırır.
+    Onaylandığında kullanıcının rolü ``dealer`` olur ve başvurudaki galeri adı
+    profiline yazılır. Aynı kullanıcının **bekleyen** tek başvurusu olabilir;
+    bu kural uç noktada uygulanır.
+    """
+
+    __tablename__ = "dealer_applications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    # Başvuru formundaki ticari ünvan ve vergi no / kısa açıklama.
+    dealer_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    tax_or_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    status: Mapped[str] = mapped_column(
+        String(16), default=APPLICATION_PENDING, nullable=False, index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+    user: Mapped[User] = relationship(back_populates="dealer_applications")

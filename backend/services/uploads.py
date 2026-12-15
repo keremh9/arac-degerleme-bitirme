@@ -40,11 +40,16 @@ _SIGNATURES: list[tuple[bytes, str]] = [
 # Tarayıcıya dönen URL öneki. Statik sunum ``/uploads`` altına bağlanır.
 UPLOAD_URL_PREFIX = "/uploads/listings"
 
+# Galeri logoları ayrı klasöre yazılır: ilan fotoğraflarıyla karışmaz ve
+# ilan silme temizliği logolara dokunmaz.
+LOGO_URL_PREFIX = "/uploads/logos"
+MAX_LOGO_BYTES = 2 * 1024 * 1024
+
 ALLOWED_LABELS = "JPG, PNG veya WebP"
 
 
 def uploads_root() -> Path:
-    """Fotoğrafların kök klasörünü döndürür ve gerekirse oluşturur."""
+    """Yüklenen dosyaların kök klasörünü döndürür ve gerekirse oluşturur."""
     root = Path(get_settings().uploads_dir)
     (root / "listings").mkdir(parents=True, exist_ok=True)
     return root
@@ -53,6 +58,13 @@ def uploads_root() -> Path:
 def listings_dir() -> Path:
     """İlan fotoğraflarının klasörü."""
     return uploads_root() / "listings"
+
+
+def logos_dir() -> Path:
+    """Galeri logolarının klasörü."""
+    path = uploads_root() / "logos"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def sniff_extension(data: bytes) -> str | None:
@@ -138,6 +150,46 @@ def clean_photo_urls(urls: Iterable[str] | None) -> list[str]:
     if len(cleaned) > MAX_PHOTOS:
         raise ValueError(f"En fazla {MAX_PHOTOS} fotoğraf eklenebilir.")
     return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Galeri logosu (Faz 3)
+# ---------------------------------------------------------------------------
+def save_logo(data: bytes, extension: str) -> str:
+    """Logo baytlarını diske yazar ve URL'sini döndürür."""
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    path = logos_dir() / filename
+    path.write_bytes(data)
+    return f"{LOGO_URL_PREFIX}/{filename}"
+
+
+def resolve_logo_path(url: str) -> Path | None:
+    """``/uploads/logos/<ad>`` URL'sini disk yoluna çevirir.
+
+    Klasör dışına çıkan değerler için ``None`` döner; yalnızca kendi
+    ürettiğimiz dosyalar silinir.
+    """
+    if not isinstance(url, str) or not url.startswith(f"{LOGO_URL_PREFIX}/"):
+        return None
+    name = url[len(LOGO_URL_PREFIX) + 1 :]
+    if "/" in name or "\\" in name or name in {"", ".", ".."}:
+        return None
+    return logos_dir() / name
+
+
+def delete_logo(url: str | None) -> bool:
+    """Eski logoyu diskten siler (varsa). Değiştirme sırasında çağrılır."""
+    if not url:
+        return False
+    path = resolve_logo_path(url)
+    if path is None:
+        return False
+    try:
+        path.unlink(missing_ok=True)
+        return True
+    except OSError:
+        logger.warning("Logo silinemedi: %s", path)
+        return False
 
 
 def dumps_urls(urls: Iterable[str] | None) -> str | None:

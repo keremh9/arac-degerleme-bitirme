@@ -73,6 +73,30 @@ def _clean_tables() -> None:
     Base.metadata.create_all(bind=engine)
 
 
+def _promote_to_dealer(email: str) -> None:
+    """Test kullanıcısını doğrudan veritabanında ``dealer`` yapar.
+
+    Faz 3'te bireysel üyeler en fazla **3 aktif ilan** yayınlayabilir. Bu
+    dosyadaki testler ilan mekaniğini (fotoğraf, fırsat, kıyaslama) doğrular
+    ve tek bir kullanıcıyla 3'ten fazla ilan üretir. Rolü galeriye çekmek
+    limiti 30'a taşır; limitin kendisi kendi dosyasında
+    (``tests/test_phase4_roles.py``) sınanır.
+    """
+    from sqlalchemy import select
+
+    from backend.db.models import User
+
+    session = database.get_session_factory()()
+    try:
+        user = session.scalar(select(User).where(User.email == email))
+        if user is not None:
+            user.role = "dealer"
+            user.dealer_name = "Test Galeri"
+            session.commit()
+    finally:
+        session.close()
+
+
 @pytest.fixture(scope="module")
 def client():
     """Uygulamayı temiz bir veritabanıyla ayağa kaldırır."""
@@ -91,6 +115,7 @@ def member(client) -> dict:
     )
     assert response.status_code == 201, response.text
     token = response.json()["access_token"]
+    _promote_to_dealer("uye@example.com")
     return {"headers": {"Authorization": f"Bearer {token}"}, "json": response.json()}
 
 

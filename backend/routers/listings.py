@@ -1,9 +1,12 @@
 """İlan yönetimi, fırsat vitrini, ilan kıyaslama ve fiyat önizleme uç noktaları.
 
-Erişim kuralı:
+Erişim kuralı (Faz 3 — rol tabanlı):
     * Okuma (listeleme, detay, fırsatlar, kıyaslama) — ziyaretçiye açık.
-    * Yazma (oluşturma, güncelleme, silme, fotoğraf yükleme) — giriş zorunlu
-      ve yalnızca sahibi.
+    * Yazma (oluşturma, güncelleme, silme, fotoğraf yükleme) — giriş zorunlu.
+      Güncelleme/silme yalnızca **ilanın sahibi** veya **admin** tarafından
+      yapılabilir (bkz. ``services/roles.can_manage_listing``).
+    * Oluşturma, rolün aktif ilan limitine tabidir: bireysel üye 3, onaylı
+      galeri 30, yönetici sınırsız (``services/roles.listing_limit``).
 
 Fotoğraflar iki adımda yüklenir: önce ``POST /listings/upload-photos``
 dosyaları diske yazıp URL listesi döndürür, sonra bu URL'ler ``POST /listings``
@@ -17,7 +20,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from backend.db.models import Listing, SavedListing, User
 from backend.dependencies import CurrentUser, DbSession, OptionalUser
@@ -33,7 +36,7 @@ from backend.schemas import (
     PricePreviewOut,
     PricePreviewRequest,
 )
-from backend.services import uploads
+from backend.services import roles, uploads
 from backend.services.expenses import gider_ozeti
 from backend.services.privacy import mask_name, phone_display
 from backend.services.market import get_market_service
@@ -112,7 +115,11 @@ def _saved_ids(db, user: User | None, listing_ids: list[int]) -> set[int]:
     return set(rows)
 
 
-def _to_meta(listing: Listing, saved: set[int], owners: dict[int, tuple[str, str | None]]) -> ListingWithMeta:
+# Satıcı bilgisi paketi: (maskelenmiş ad, telefon, rol, galeri adı, logo).
+OwnerMeta = tuple[str, str | None, str, str | None, str | None]
+
+
+def _to_meta(listing: Listing, saved: set[int], owners: dict[int, OwnerMeta]) -> ListingWithMeta:
     """ORM ilanını kullanıcıya özel meta ile şemaya çevirir."""
     meta = ListingWithMeta.model_validate(listing)
     meta.is_saved = listing.id in saved
@@ -120,35 +127,52 @@ def _to_meta(listing: Listing, saved: set[int], owners: dict[int, tuple[str, str
     # Satıcı bilgisi: maskeleme burada, tek yerde uygulanır. ``owners``
     # sözlüğü zaten gizlilik kurallarından geçmiş (maskelenmiş ad + yalnızca
     # izin verilmişse telefon) değerleri taşır.
-    display_name, phone = owners.get(listing.owner_id, ("Satıcı", None))
-    meta.owner_display_name = display_name
+    name, phone, role, dealer_name, dealer_logo_url = owners.get(
+        listing.owner_id, ("Satıcı", None, "user", None, None)
+    )
+    meta.owner_display_name = name
     meta.owner_phone = phone
+    meta.seller_role = role  # type: ignore[assignment]
+    meta.dealer_name = dealer_name
+    meta.dealer_logo_url = dealer_logo_url
     return meta
 
 
-def _owner_meta(db, listings: list[Listing]) -> dict[int, tuple[str, str | None]]:
+def _owner_meta(db, listings: list[Listing]) -> dict[int, OwnerMeta]:
     """İlan sahiplerinin görünür bilgilerini tek sorguda toplar.
 
     Dönen sözlük gizlilik sözleşmesini taşır: ad **maskelenmiş**, telefon ise
     yalnızca ``allow_phone_contact`` açıksa ve numara kayıtlıysa doludur.
+    Galeri adı ve logosu yalnızca ``dealer`` rolündeki satıcılar için dolar;
+    e-posta hiçbir koşulda taşınmaz.
     """
     owner_ids = {listing.owner_id for listing in listings}
     if not owner_ids:
         return {}
 
     rows = db.execute(
-        select(User.id, User.full_name, User.phone, User.allow_phone_contact).where(
-            User.id.in_(owner_ids)
-        )
+        select(
+            User.id,
+            User.full_name,
+            User.phone,
+            User.allow_phone_contact,
+            User.role,
+            User.dealer_name,
+            User.dealer_logo_url,
+        ).where(User.id.in_(owner_ids))
     ).all()
 
-    return {
-        user_id: (
+    owners: dict[int, OwnerMeta] = {}
+    for user_id, full_name, phone, allow_phone, role, dealer_name, dealer_logo in rows:
+        is_dealer = role == "dealer"
+        owners[user_id] = (
             mask_name(full_name),
             phone_display(phone) if allow_phone and phone else None,
+            role,
+            dealer_name if is_dealer else None,
+            dealer_logo if is_dealer else None,
         )
-        for user_id, full_name, phone, allow_phone in rows
-    }
+    return owners
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +225,10 @@ def list_listings(
     min_price: float | None = Query(default=None, ge=0),
     max_price: float | None = Query(default=None, ge=0),
     owner_me: bool = Query(default=False, description="Yalnızca kendi ilanlarım"),
+    only_dealers: bool = Query(
+        default=False,
+        description="Yalnızca onaylı galeri (dealer) hesaplarının ilanları",
+    ),
     include_inactive: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -209,6 +237,9 @@ def list_listings(
 
     ``deals_only=true`` olduğunda sonuçlar fırsat derecesine göre sıralanır:
     fark yüzdesi en negatif (en ucuz) ilan en üstte.
+
+    ``only_dealers=true`` yalnızca onaylı galeri hesaplarının ilanlarını
+    döndürür (vitrindeki "Sadece Onaylı Galeriler" filtresi).
     """
     statement = select(Listing)
 
@@ -216,6 +247,10 @@ def list_listings(
         statement = statement.where(Listing.is_active.is_(True))
     if deals_only:
         statement = statement.where(Listing.is_deal.is_(True))
+    if only_dealers:
+        statement = statement.where(
+            Listing.owner_id.in_(select(User.id).where(User.role == "dealer"))
+        )
     if brand:
         statement = statement.where(Listing.brand.ilike(brand))
     if model:
@@ -392,8 +427,31 @@ async def upload_photos(
 def create_listing(
     payload: ListingCreate, db: DbSession, user: CurrentUser
 ) -> ListingWithMeta:
-    """Yeni ilan oluşturur; modeli anında çalıştırıp fırsat durumunu hesaplar."""
+    """Yeni ilan oluşturur; modeli anında çalıştırıp fırsat durumunu hesaplar.
+
+    Rol limiti: bireysel üye en fazla 3, onaylı galeri en fazla 30 **aktif**
+    ilan yayınlayabilir; yöneticide sınır yoktur. Limit dolduysa 403 ve
+    kullanıcıya gösterilecek Türkçe mesaj döner.
+    """
     service = _valuation_service_or_503()
+
+    # --- Rol limiti -------------------------------------------------------
+    limit = roles.listing_limit(user.role)
+    if limit is not None:
+        active_count = int(
+            db.scalar(
+                select(func.count(Listing.id)).where(
+                    Listing.owner_id == user.id,
+                    Listing.is_active.is_(True),
+                )
+            )
+            or 0
+        )
+        if active_count >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=roles.listing_limit_message(user.role, limit),
+            )
 
     data = payload.model_dump()
     asking_price = data.pop("asking_price")
@@ -441,10 +499,11 @@ def create_listing(
 
 
 @router.patch("/listings/{listing_id}", response_model=ListingWithMeta, summary="İlanı güncelle")
+@router.put("/listings/{listing_id}", response_model=ListingWithMeta, include_in_schema=False)
 def update_listing(
     listing_id: int, payload: ListingUpdate, db: DbSession, user: CurrentUser
 ) -> ListingWithMeta:
-    """İlanı kısmi olarak günceller; yalnızca sahibi yapabilir.
+    """İlanı kısmi olarak günceller; sahibi **veya** admin yapabilir.
 
     Fiyat veya araç özellikleri değiştiğinde tahmin, aralık ve fırsat bayrağı
     **yeniden hesaplanır**; aksi hâlde ilan, artık doğru olmayan bir fırsat
@@ -454,7 +513,7 @@ def update_listing(
     if listing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="İlan bulunamadı.")
 
-    if listing.owner_id != user.id:
+    if not roles.can_manage_listing(user, listing.owner_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Yalnızca kendi ilanınızı güncelleyebilirsiniz.",
@@ -520,7 +579,7 @@ def update_listing(
 
 @router.delete("/listings/{listing_id}", status_code=status.HTTP_204_NO_CONTENT, summary="İlanı sil")
 def delete_listing(listing_id: int, db: DbSession, user: CurrentUser) -> None:
-    """İlanı siler; yalnızca sahibi yapabilir.
+    """İlanı siler; sahibi **veya** admin yapabilir.
 
     İlan silindiğinde ona bağlı favori kayıtları da silinir (CASCADE).
     """
@@ -528,7 +587,7 @@ def delete_listing(listing_id: int, db: DbSession, user: CurrentUser) -> None:
     if listing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="İlan bulunamadı.")
 
-    if listing.owner_id != user.id:
+    if not roles.can_manage_listing(user, listing.owner_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Yalnızca kendi ilanınızı silebilirsiniz.",

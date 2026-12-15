@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # yönlendirir; depoya hiçbir yüklenmiş dosya girmez (.gitignore).
     uploads_dir: str = str(PROJECT_ROOT / "backend" / "uploads")
 
+    # --- Roller -----------------------------------------------------------
+    # Kurucu süper yönetici. Bu e-posta ile kayıt olan / giriş yapan hesap
+    # her zaman ``admin`` rolüne senkronize edilir ve rolü hiçbir API
+    # isteğiyle düşürülemez (bkz. ``backend/services/roles.py``).
+    super_admin_email: str = "keremhkn7@gmail.com"
+
     # --- İş kuralları -----------------------------------------------------
     # İlan fiyatı, model tahmininin bu yüzdesi veya daha altındaysa fırsat.
     deal_threshold_pct: float = 10.0

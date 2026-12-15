@@ -112,6 +112,19 @@
   /* 5 — Yüksek: kiremit / mercan kırmızısı. */
   --band-5: #dc2626;
 
+  /* --- Rol rozetleri (Faz 3) -------------------------------------------- */
+  /* Dolu zemin + beyaz metin. Lacivert #1E3A8A beyazla 15:1, kehribar
+     #B45309 beyazla 5,0:1 — ikisi de WCAG AA. Rozetler iki temada da aynı
+     kalır: her iki zemin de koyudur, gece modunda da okunur. */
+  --admin-badge-bg: #1e3a8a;
+  --admin-badge-line: #16296b;
+  --dealer-badge-bg: #b45309;
+  --dealer-badge-line: #8a3f07;
+  --badge-ink: #ffffff;
+  /* Galeri kimliği: logo/baş harf kutusunun yıkaması ve çerçevesi. */
+  --dealer-wash: #fef6e7;
+  --dealer-line: #fadfa8;
+
   /* --- Tipografi -------------------------------------------------------- */
   --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
@@ -268,6 +281,15 @@
   /* --- Gölge: gece modunda çerçeve yeterli, gölge daha da yumuşak -------- */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.55);
+
+  /* --- Rol rozetleri (gece) ---------------------------------------------
+     Zemin *aynı* lacivert/kehribar kalır; yalnızca çerçeve belirginleşir ki
+     rozet koyu karttan ayrışsın. Beyaz metin her iki zeminde de 5:1 üstü. */
+  --admin-badge-line: #4f74d6;
+  --dealer-badge-line: #f0a44a;
+  /* Gece modunda kehribar yıkama koyu kahvedir; metin açık kehribar. */
+  --dealer-wash: #2a1c05;
+  --dealer-line: #7c4a09;
 }
 
 /* Seçim vurgusu: kehribar yıkama üzerinde açık kehribar. */
