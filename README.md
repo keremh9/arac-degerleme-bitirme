@@ -81,7 +81,8 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
   sayısal alanların tamamı `tabular-nums` ile hizalı.
 - **Orijinal marka vektör logoları** — `simple-icons@14.5.0` paketinden (Renault, Volkswagen,
   Fiat, Mercedes, Audi, Toyota, Honda, Opel) `currentColor` ile boyanır.
-- **Aydınlık / Gece modu** — `data-theme` belirteciyle, `localStorage` kalıcı; React
+- **Aydınlık / Gece modu** — `data-theme` belirteciyle, `localStorage` kalıcı; varsayılan
+  açılış teması **gece modudur**, kullanıcı aydınlığı seçerse tercih korunur. React
   yüklenmeden önce çalışan önyükleme betiği sayesinde beyaz parlama yok. Üst çubuktaki
   kaydırmalı Ay/Güneş anahtarı (`role="switch"`) ile anında geçiş. Gece modunda koyu lacivert
   "Araç" yazısının okunabilmesi için logonun ayrı bir **`logo-dark.png`** sürümü kullanılır;

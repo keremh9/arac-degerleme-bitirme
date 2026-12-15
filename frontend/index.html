@@ -7,18 +7,20 @@
     <!--
       Tema, React yüklenmeden önce yazılır: gece modu seçili bir kullanıcı
       sayfayı yenilediğinde beyaz bir parlama görmez. `src/state/theme.tsx`
-      ile aynı anahtarı ve aynı varsayılanı kullanır.
+      ile aynı anahtarı ve aynı varsayılanı kullanır: kayıtlı seçim yoksa
+      varsayılan gece modudur.
     -->
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('theme')
-          var dark =
-            saved === 'dark' ||
-            (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+          document.documentElement.setAttribute(
+            'data-theme',
+            saved === 'light' || saved === 'dark' ? saved : 'dark',
+          )
         } catch (error) {
-          document.documentElement.setAttribute('data-theme', 'light')
+          // Depolama okunamıyorsa (gizli sekme, kapalı depolama) gece modu.
+          document.documentElement.setAttribute('data-theme', 'dark')
         }
       })()
     </script>

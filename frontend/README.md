@@ -78,8 +78,9 @@ npm run preview       # derlemeyi yerel olarak sunar
 
 - **Tipografi:** tek font ailesi Inter; sayısal alanların tamamı `tabular-nums` ile hizalı.
   Harici CDN kullanılmaz, arayüz çevrimdışı çalışır.
-- **Gece modu:** seçim `index.html` içindeki küçük önyükleme betiğiyle React yüklenmeden önce
-  uygulanır; sayfa yenilendiğinde beyaz parlama görülmez.
+- **Gece modu:** varsayılan açılış teması gece modudur (kayıtlı tercih yoksa `dark`); kullanıcı
+  aydınlığı seçerse seçim `localStorage`'ta kalır. Tema, `index.html` içindeki küçük önyükleme
+  betiğiyle React yüklenmeden önce uygulanır; sayfa yenilendiğinde beyaz parlama görülmez.
 - **`VITE_GOOGLE_CLIENT_ID`** tanımlı değilse Google düğmesi gizlenir, e-posta/şifre girişi
   çalışmaya devam eder. Tanımlıysa `frontend/.env` içine yazılır (depoya eklenmez).
 - `prefers-reduced-motion` tercih eden kullanıcılarda geçiş animasyonları kapanır

@@ -6,19 +6,22 @@
 // gelir. Bileşenler tema bilgisini yalnızca bu düğme için okur — stiller
 // tamamen CSS'te kalır.
 //
-// İlk açılış: kullanıcı daha önce seçim yapmadıysa işletim sistemi tercihi
-// (`prefers-color-scheme`) dikkate alınır. Seçim yapıldıktan sonra o tercih
-// kalıcıdır; işletim sistemi değişse bile kullanıcı seçimi ezilmez.
+// İlk açılış: kayıtlı bir seçim yoksa varsayılan gece modudur (`dark`);
+// işletim sistemi tercihi dikkate alınmaz. Kullanıcı anahtardan `'light'`
+// seçtiğinde bu tercih kalıcıdır ve sonraki açılışlarda korunur.
 //
 // `index.html` içindeki küçük betik aynı anahtarı okuyup `data-theme`'i React
 // yüklenmeden önce yazar: sayfa açılışında beyaz bir parlama olmaz. Betik ile
-// buradaki mantık aynı olmak zorundadır (`THEME_STORAGE_KEY`).
+// buradaki mantık aynı olmak zorundadır (`THEME_STORAGE_KEY`, varsayılan `dark`).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 /** `localStorage` anahtarı — `index.html`'deki açılış betiğiyle ortak. */
 export const THEME_STORAGE_KEY = 'theme'
+
+/** Kayıtlı seçim yoksa kullanılan varsayılan tema. */
+export const DEFAULT_THEME = 'dark'
 
 export type Theme = 'light' | 'dark'
 
@@ -30,15 +33,6 @@ function readStoredTheme(): Theme | null {
   } catch {
     // Gizli sekmede veya depolama kapalıyken okuma hata verebilir.
     return null
-  }
-}
-
-/** İşletim sistemi tercihi. */
-function systemTheme(): Theme {
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  } catch {
-    return 'light'
   }
 }
 
@@ -55,7 +49,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => readStoredTheme() ?? systemTheme())
+  const [theme, setTheme] = useState<Theme>(() => readStoredTheme() ?? DEFAULT_THEME)
 
   // Her değişimde kök öğeye yazılır.
   useEffect(() => {
