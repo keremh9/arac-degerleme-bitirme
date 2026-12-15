@@ -10,6 +10,7 @@
 //   ilan-ver → İlan oluşturma akışı (giriş zorunlu)
 //   ilan-detay → Tek ilanın tam sayfa detayı (#/ilan/<id>)
 //   kaydedilenler → Kullanıcının kaydettiği ilanlar (giriş zorunlu)
+//   yonetim  → Üye & Galeri Yönetimi tam sayfası (yalnızca yönetici)
 //
 // Değerleme seçimleri uygulama durumunda tutulur, adres çubuğuna hash olarak
 // yazılır. Böylece tarayıcı geri tuşu sayfalar arasında sorunsuz çalışır ve
@@ -26,6 +27,7 @@ export type Step =
   | 'ilan-ver'
   | 'ilan-detay'
   | 'kaydedilenler'
+  | 'yonetim'
 
 export const STEPS: Step[] = [
   'anasayfa',
@@ -36,6 +38,7 @@ export const STEPS: Step[] = [
   'ilan-ver',
   'ilan-detay',
   'kaydedilenler',
+  'yonetim',
 ]
 
 /** Değerleme akışının adımları (üst çubuktaki adım izleyicisi bunu kullanır). */

@@ -42,8 +42,8 @@ yenilendiğinde seçim kaybolmaz (`src/lib/flow.ts`).
 
 | Dosya | Görev |
 |---|---|
-| `Header.tsx` | Logo, ürün etiketi, adım izleyici, sağda **İlanlar · İlan Ver · Hesap · Tema**. Hesap menüsünde rol rozetleri ve (yönetici ise) sola açılan **Üye & Galeri Yönetimi** paneli |
-| `AdminPanel.tsx` | Hesap menüsünden sola açılan yönetim paneli: **Üyeler** (canlı arama + anlık rol ataması) ve **Galeri Başvuruları** sekmeleri |
+| `Header.tsx` | Logo, ürün etiketi, adım izleyici, sağda **İlanlar · İlan Ver · Hesap · Tema**. Hesap menüsünde rol rozetleri ve (yönetici ise) tıklanınca **Üye & Galeri Yönetimi** tam sayfasına (`#/yonetim`) götüren satır + bekleyen başvuru rozeti |
+| `AdminPage.tsx` | Yöneticiye özel tam sayfa **Üye & Galeri Yönetimi** (`#/yonetim`): üç özet kart, **Tüm Üyeler** (canlı arama + rol filtresi + 3'lü rol seçici, kurucu hesap kilitli) ve **Galeri Başvuruları** (kartlar + Onayla/Reddet) sekmeleri |
 | `SellerIdentity.tsx` | `AdminBadge`, `DealerBadge`, `RoleBadge` ve satıcı kimliği (galeri logosu / baş harf avatarı + onay işareti) |
 | `HomePage.tsx` | Açılış sayfası: tekil metrikler, marka vitrini (`BrandLogo`), piyasa bandı göstergesi |
 | `SelectPage.tsx` | Katalog kolonları; düşük veri kombinasyonları gri ve `*` ile işaretli |

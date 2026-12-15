@@ -10,10 +10,11 @@
 //   ilan-ver      → İlan oluşturma (giriş zorunlu)
 //   ilan-detay    → Tek ilanın tam sayfası (#/ilan/<id>)
 //   kaydedilenler → Kaydedilen ilanlar (giriş zorunlu)
+//   yonetim       → Üye & Galeri Yönetimi tam sayfası (yalnızca yönetici)
 //
 // Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor, #/ilanlar,
-// #/ilan-ver, #/ilan/<id>, #/kaydedilenler). Böylece tarayıcı geri/ileri
-// tuşları sorunsuz çalışır ve ilan detayının adresi paylaşılabilir.
+// #/ilan-ver, #/ilan/<id>, #/kaydedilenler, #/yonetim). Böylece tarayıcı
+// geri/ileri tuşları sorunsuz çalışır ve ilan detayının adresi paylaşılabilir.
 //
 // Üst çubuktaki logo ile ana sayfadaki "Aracını Değerle" düğmesi iki farklı
 // yere gider; ikisi de seçim hafızasını EMPTY_FLOW'a sıfırlar (bkz. aşağıda).
@@ -25,6 +26,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { adminApi, listingsApi } from './api/client'
+import { AdminPage } from './components/AdminPage'
 import { AuthModal } from './components/AuthModal'
 import { CreateListingPage } from './components/CreateListingPage'
 import { Footer } from './components/Footer'
@@ -62,7 +64,7 @@ interface CreateListingEdit {
 }
 
 export function App() {
-  const { user, logout, refreshUser } = useSession()
+  const { user, loading: sessionLoading, logout, refreshUser } = useSession()
 
   // Başlangıç adımı doğrudan adres çubuğundan okunur.
   const [flow, setFlow] = useState<FlowState>(() => ({
@@ -134,6 +136,9 @@ export function App() {
 
   /** İlan detayından vitrine dönüş. */
   const backToListings = useCallback(() => goTo('ilanlar'), [goTo])
+
+  /** Hesap menüsü: "Üye & Galeri Yönetimi" tam sayfası. */
+  const openAdmin = useCallback(() => goTo('yonetim'), [goTo])
 
   // Sayfa değişince yukarı dön.
   useEffect(() => {
@@ -462,8 +467,10 @@ export function App() {
     logout()
     setMineOnly(false)
     setProfileOpen(false)
-    // Giriş gerektiren sayfadaysa vitrine dön.
-    if (flow.step === 'ilan-ver' || flow.step === 'kaydedilenler') goTo('ilanlar')
+    // Giriş (yeğâne yönetici için yetki) gerektiren sayfadaysa vitrine dön.
+    if (flow.step === 'ilan-ver' || flow.step === 'kaydedilenler' || flow.step === 'yonetim') {
+      goTo('ilanlar')
+    }
   }, [flow.step, goTo, logout])
 
   // İlan verme sayfası giriş gerektirir: oturum yoksa pencereyi aç.
@@ -473,6 +480,19 @@ export function App() {
       setAuthModal({ forListing: true })
     }
   }, [needsAuthForListing])
+
+  /**
+   * Yönetim sayfası yalnızca yöneticiye açıktır.
+   *
+   * Oturum yüklenirken beklenir (yoksa yenilemede yönetici bir an vitrine
+   * düşerdi). Çıkış yapan, yetkisi düşürülen veya adresi elle yazan yetkisiz
+   * kullanıcı açılışa yönlendirilir; sayfa render edilmez.
+   */
+  const adminForbidden =
+    flow.step === 'yonetim' && !sessionLoading && user?.role !== 'admin'
+  useEffect(() => {
+    if (adminForbidden) goTo('anasayfa')
+  }, [adminForbidden, goTo])
 
   // --- Sayfa --------------------------------------------------------------
   const page = useMemo(() => {
@@ -569,6 +589,12 @@ export function App() {
             <p className="card-note">İlan vermek için üye girişi yapmanız gerekmektedir.</p>
           </div>
         )
+      case 'yonetim':
+        // Yetki denetimi yukarıdaki efektte yapılır; yönlendirme tamamlanana
+        // kadar boş bir kabuk çizilir (sayfa görünmez).
+        return !sessionLoading && user?.role === 'admin' ? (
+          <AdminPage onChanged={handleAdminChanged} />
+        ) : null
       case 'anasayfa':
       default:
         return (
@@ -613,6 +639,8 @@ export function App() {
     editing,
     editListing,
     onListingDeleted,
+    handleAdminChanged,
+    sessionLoading,
   ])
 
   return (
@@ -628,8 +656,8 @@ export function App() {
         onOpenSaved={openSaved}
         onOpenProfile={openProfile}
         onLogout={handleLogout}
+        onOpenAdmin={openAdmin}
         pendingApplications={pendingApplications}
-        onAdminChanged={handleAdminChanged}
       />
       <main className="main">
         {/* Telefon eksikse yönlendirici uyarı (Google girişi sonrası vb.). */}

@@ -9,17 +9,17 @@
 //               üye     : yalnızca kullanıcının adı + aşağı ok; üzerine
 //                         gelindiğinde/tıklandığında açılır menü çıkar:
 //                           İlanlarım · Kaydettiklerim
-//                           [admin ise] Üye & Galeri Yönetimi ▸
+//                           [admin ise] Üye & Galeri Yönetimi
 //                           Bilgilerimi Düzenle · Çıkış Yap
 //   Tema      → en sağdaki ay/güneş kaydırmalı anahtarı; aydınlık ↔ gece
 //               modu (seçim kalıcı). Hesap menüsünün sağında durur ki
 //               "İlanlar / İlan Ver / Hesap" üçlüsü kesintisiz kalsın.
 //
-// **Faz 3 — yönetim flyout'u:** "Üye & Galeri Yönetimi" satırı yalnızca
-// `user.role === 'admin'` olduğunda görünür ve `Bilgilerimi Düzenle`nin hemen
-// üstünde durur. Üzerine gelindiğinde veya tıklandığında menünün **soluna**
-// doğru açılan panel (`AdminPanel`) sağa taşma yapmaz. Satırdaki kehribar
-// sayı rozeti bekleyen galeri başvurularını gösterir.
+// **Yönetim satırı:** "Üye & Galeri Yönetimi" yalnızca `user.role === 'admin'`
+// olduğunda görünür ve `Bilgilerimi Düzenle`nin hemen üstünde durur. Satıra
+// tıklandığında menü kapanır ve tam sayfa yönetim ekranı (#/yonetim) açılır;
+// alt menü/flyout yoktur. Satırdaki kehribar sayı rozeti bekleyen galeri
+// başvurularını gösterir.
 //
 // Adım izleyici yalnızca değerleme akışında (Araç Seçimi → Km & Hasar →
 // Analiz Raporu) anlamlıdır; vitrin, ilan detayı ve ilan verme sayfalarında
@@ -33,7 +33,6 @@ import type { User } from '../api/types'
 import { headerName } from '../state/session'
 import { useTheme } from '../state/theme'
 import { AdminBadge, DealerBadge } from './SellerIdentity'
-import { AdminPanel } from './AdminPanel'
 import { Logo } from './ui'
 
 export interface HeaderProps {
@@ -53,10 +52,10 @@ export interface HeaderProps {
   /** Menü: "Bilgilerimi Düzenle" */
   onOpenProfile: () => void
   onLogout: () => void
+  /** Menü: "Üye & Galeri Yönetimi" — tam sayfa yönetim ekranını açar. */
+  onOpenAdmin: () => void
   /** Bekleyen galeri başvurusu sayısı (yönetici menüsündeki rozet). */
   pendingApplications?: number
-  /** Yönetici panelinde rol/başvuru değiştiğinde (oturumu tazelemek için). */
-  onAdminChanged?: () => void
 }
 
 interface FlowStepItem {
@@ -83,8 +82,8 @@ export function Header({
   onOpenSaved,
   onOpenProfile,
   onLogout,
+  onOpenAdmin,
   pendingApplications = 0,
-  onAdminChanged,
 }: HeaderProps) {
   // Akış dışındaki sayfalarda hiçbir adım aktif değildir.
   const currentIndex = ORDER.indexOf(step)
@@ -162,8 +161,8 @@ export function Header({
               onOpenSaved={onOpenSaved}
               onOpenProfile={onOpenProfile}
               onLogout={onLogout}
+              onOpenAdmin={onOpenAdmin}
               pendingApplications={pendingApplications}
-              onAdminChanged={onAdminChanged}
             />
           ) : (
             <div className="header-account">
@@ -281,22 +280,20 @@ function AccountMenu({
   onOpenSaved,
   onOpenProfile,
   onLogout,
+  onOpenAdmin,
   pendingApplications,
-  onAdminChanged,
 }: {
   user: User
   onOpenMyListings: () => void
   onOpenSaved: () => void
   onOpenProfile: () => void
   onLogout: () => void
+  onOpenAdmin: () => void
   pendingApplications: number
-  onAdminChanged?: () => void
 }) {
   const [open, setOpen] = useState(false)
   // Tıklamayla açıldıysa fare çekilince kapanmamalı.
   const [pinned, setPinned] = useState(false)
-  // Yönetim flyout'u: fareyle veya tıklamayla açılır (satırın hover'ı).
-  const [adminOpen, setAdminOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -305,7 +302,6 @@ function AccountMenu({
   const close = useCallback(() => {
     setOpen(false)
     setPinned(false)
-    setAdminOpen(false)
   }, [])
 
   // Dışarı tıklama ve Escape menüyü kapatır.
@@ -316,15 +312,9 @@ function AccountMenu({
       if (!wrapRef.current?.contains(event.target as Node)) close()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        // Flyout açıksa önce yalnızca o kapanır; menü açık kalır.
-        setAdminOpen((wasOpen) => {
-          if (wasOpen) return false
-          close()
-          buttonRef.current?.focus()
-          return false
-        })
-      }
+      if (event.key !== 'Escape') return
+      close()
+      buttonRef.current?.focus()
     }
 
     document.addEventListener('mousedown', onPointerDown)
@@ -340,7 +330,6 @@ function AccountMenu({
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setOpen(false)
       setPinned(false)
-      setAdminOpen(false)
     }
   }, [])
 
@@ -382,10 +371,7 @@ function AccountMenu({
       ref={wrapRef}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => {
-        if (!pinned) {
-          setOpen(false)
-          setAdminOpen(false)
-        }
+        if (!pinned) setOpen(false)
       }}
       onBlur={onBlur}
     >
@@ -435,42 +421,28 @@ function AccountMenu({
           {item('İlanlarım', onOpenMyListings)}
           {item('Kaydettiklerim', onOpenSaved)}
 
-          {/* --- Yönetim flyout'u (yalnızca admin) ----------------------- */}
+          {/* --- Yönetim sayfası (yalnızca admin) ------------------------ */}
+          {/* Alt menü açılmaz: tıklama doğrudan tam sayfaya götürür. */}
           {isAdmin ? (
-            <div
-              className="account-menu-manage-wrap"
-              style={{ position: 'relative' }}
-              onMouseEnter={() => setAdminOpen(true)}
-              onMouseLeave={() => setAdminOpen(false)}
+            <button
+              type="button"
+              role="menuitem"
+              className="account-menu-item account-menu-manage"
+              onClick={() => {
+                close()
+                onOpenAdmin()
+              }}
             >
-              <button
-                type="button"
-                role="menuitem"
-                className="account-menu-item account-menu-manage"
-                aria-haspopup="true"
-                aria-expanded={adminOpen}
-                onClick={() => setAdminOpen((value) => !value)}
-              >
-                <span>Üye &amp; Galeri Yönetimi</span>
-                {pendingApplications > 0 ? (
-                  <span
-                    className="account-menu-badge"
-                    aria-label={`${pendingApplications} bekleyen galeri başvurusu`}
-                  >
-                    {pendingApplications}
-                  </span>
-                ) : (
-                  <ChevronLeftIcon />
-                )}
-              </button>
-
-              {adminOpen ? (
-                <AdminPanel
-                  pendingCount={pendingApplications}
-                  onChanged={onAdminChanged}
-                />
+              <span>Üye &amp; Galeri Yönetimi</span>
+              {pendingApplications > 0 ? (
+                <span
+                  className="account-menu-badge"
+                  aria-label={`${pendingApplications} bekleyen galeri başvurusu`}
+                >
+                  {pendingApplications}
+                </span>
               ) : null}
-            </div>
+            </button>
           ) : null}
 
           {item('Bilgilerimi Düzenle', onOpenProfile)}
@@ -479,21 +451,5 @@ function AccountMenu({
         </div>
       ) : null}
     </div>
-  )
-}
-
-/** Flyout'un sola açıldığını ima eden ince ok (satırın sağında). */
-function ChevronLeftIcon() {
-  return (
-    <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true" focusable="false">
-      <path
-        d="M6.5 1 1.5 6l5 5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   )
 }
