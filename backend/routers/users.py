@@ -185,7 +185,12 @@ def create_dealer_application(
     application = DealerApplication(
         user_id=user.id,
         dealer_name=payload.dealer_name,
-        tax_or_note=payload.tax_or_note,
+        yetki_belgesi_no=payload.yetki_belgesi_no,
+        vergi_dairesi=payload.vergi_dairesi,
+        vergi_no=payload.vergi_no,
+        adres=payload.adres,
+        # Serbest açıklama geriye dönük `tax_or_note` sütununda saklanır.
+        tax_or_note=payload.aciklama,
         status=APPLICATION_PENDING,
     )
     db.add(application)

@@ -6,6 +6,7 @@ kimlik doğrulama ve ilan/servis yanıtları.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
@@ -463,22 +464,63 @@ class SavedListingOut(BaseModel):
 # Galeri başvurusu ve yönetim (Faz 3)
 # ---------------------------------------------------------------------------
 class DealerApplicationCreate(BaseModel):
-    """``POST /users/me/dealer-application`` gövdesi."""
+    """``POST /users/me/dealer-application`` gövdesi.
+
+    Gerçek İETTS / EİDS kurumsal galeri başvurusu: ticari ünvan, yetki belgesi
+    no, vergi dairesi, VKN/TCKN ve işyeri adresi zorunludur. Boş veya yalnızca
+    boşluk içeren değerler 422 ile reddedilir.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    dealer_name: str = Field(min_length=2, max_length=200)
-    tax_or_note: str | None = Field(default=None, max_length=1000)
+    dealer_name: str = Field(min_length=3, max_length=200)
+    yetki_belgesi_no: str = Field(min_length=5, max_length=50)
+    vergi_dairesi: str = Field(min_length=3, max_length=150)
+    vergi_no: str = Field(min_length=10, max_length=11)
+    adres: str = Field(min_length=10, max_length=500)
+    aciklama: str | None = Field(default=None, max_length=1000)
 
     @field_validator("dealer_name")
     @classmethod
-    def _strip_dealer_name(cls, value: str) -> str:
+    def _clean_dealer_name(cls, value: str) -> str:
         text = value.strip()
-        if len(text) < 2:
-            raise ValueError("Galeri adı en az 2 karakter olmalı.")
+        if len(text) < 3:
+            raise ValueError("Galeri / ticari unvan en az 3 karakter olmalı.")
         return text
 
-    @field_validator("tax_or_note")
+    @field_validator("yetki_belgesi_no")
+    @classmethod
+    def _clean_yetki(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) < 5:
+            raise ValueError("Yetki belgesi no en az 5 karakter olmalı.")
+        return text
+
+    @field_validator("vergi_dairesi")
+    @classmethod
+    def _clean_vergi_dairesi(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) < 3:
+            raise ValueError("Vergi dairesi en az 3 karakter olmalı.")
+        return text
+
+    @field_validator("vergi_no")
+    @classmethod
+    def _clean_vergi_no(cls, value: str) -> str:
+        text = value.strip()
+        if not re.fullmatch(r"\d{10,11}", text):
+            raise ValueError("Vergi kimlik no (VKN/TCKN) yalnızca rakamlardan oluşmalı ve 10 veya 11 hane olmalı.")
+        return text
+
+    @field_validator("adres")
+    @classmethod
+    def _clean_adres(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) < 10:
+            raise ValueError("İşyeri / galeri adresi en az 10 karakter olmalı.")
+        return text
+
+    @field_validator("aciklama")
     @classmethod
     def _strip_note(cls, value: str | None) -> str | None:
         if value is None:
@@ -496,6 +538,10 @@ class DealerApplicationOut(BaseModel):
     user_id: int
     dealer_name: str
     tax_or_note: str | None = None
+    yetki_belgesi_no: str | None = None
+    vergi_dairesi: str | None = None
+    vergi_no: str | None = None
+    adres: str | None = None
     status: Literal["pending", "approved", "rejected"]
     created_at: datetime
     # Yönetici panelinde başvuranı tanıtmak için (yalnızca yönetim yanıtı).

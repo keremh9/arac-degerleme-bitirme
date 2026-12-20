@@ -457,7 +457,15 @@ export interface DealerApplication {
   id: number
   user_id: number
   dealer_name: string
+  /** Serbest açıklama (eski "Vergi No / Kısa Bilgi" kutusunun yeni adı). */
   tax_or_note: string | null
+  /** İETTS / ikinci el ticareti yetki belgesi no. Eski başvurularda null. */
+  yetki_belgesi_no: string | null
+  vergi_dairesi: string | null
+  /** VKN (10 hane) veya TCKN (11 hane). */
+  vergi_no: string | null
+  /** İşyeri / galeri adresi. */
+  adres: string | null
   status: ApplicationStatus
   created_at: string
   /** Yönetim listesinde başvuranı tanıtmak için. */
@@ -469,7 +477,11 @@ export interface DealerApplication {
 
 export interface DealerApplicationBody {
   dealer_name: string
-  tax_or_note?: string | null
+  yetki_belgesi_no: string
+  vergi_dairesi: string
+  vergi_no: string
+  adres: string
+  aciklama?: string | null
 }
 
 export interface AdminUser {

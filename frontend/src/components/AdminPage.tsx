@@ -507,11 +507,29 @@ export function AdminPage({ onChanged }: AdminPageProps) {
                         </>
                       ) : null}
                     </p>
+                    <dl className="admin-app-details">
+                      <div>
+                        <dt>Yetki Belgesi No</dt>
+                        <dd>{application.yetki_belgesi_no || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Vergi Dairesi</dt>
+                        <dd>{application.vergi_dairesi || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>VKN / TCKN</dt>
+                        <dd className="num">{application.vergi_no || '—'}</dd>
+                      </div>
+                      <div className="admin-app-details-wide">
+                        <dt>İşyeri Adresi</dt>
+                        <dd>{application.adres || '—'}</dd>
+                      </div>
+                    </dl>
                     {application.tax_or_note ? (
                       <p className="admin-app-note">{application.tax_or_note}</p>
                     ) : (
                       <p className="admin-app-note" data-empty="true">
-                        Açıklama veya vergi notu girilmemiş.
+                        Ek not / açıklama girilmemiş.
                       </p>
                     )}
                   </div>

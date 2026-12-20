@@ -248,9 +248,19 @@ class DealerApplication(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
 
-    # Başvuru formundaki ticari ünvan ve vergi no / kısa açıklama.
+    # Başvuru formundaki ticari ünvan ve kurumsal galeri künyesi.
     dealer_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Eski "Vergi No / Kısa Bilgi" kutusu. Yeni formda vergi no,
+    # ``vergi_no`` sütununda ayrı tutulur; bu sütun artık yalnızca
+    # serbest açıklama (``aciklama``) taşır ve geriye dönük okunur.
     tax_or_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Gerçek İETTS / EİDS galeri başvurusu künyesi (Faz 5.2). Eski satırlarda
+    # NULL olabilir; yeni başvurularda şema zorunlu kılar.
+    yetki_belgesi_no: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    vergi_dairesi: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    vergi_no: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    adres: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     status: Mapped[str] = mapped_column(
         String(16), default=APPLICATION_PENDING, nullable=False, index=True

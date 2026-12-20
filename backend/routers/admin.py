@@ -301,6 +301,9 @@ def decide_application(
         if not roles.is_super_admin(user) and user.role != ROLE_ADMIN:
             user.role = ROLE_DEALER
         user.dealer_name = application.dealer_name
+        # Galeri profili adressiz kalmasın: başvurudaki işyeri adresi kopyalanır.
+        if not (user.dealer_address or "").strip() and application.adres:
+            user.dealer_address = application.adres
     else:
         application.status = APPLICATION_REJECTED
 

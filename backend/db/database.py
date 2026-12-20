@@ -112,6 +112,13 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         # Faz 5.2: ilan detayında gösterilen opsiyonel galeri adresi.
         ("dealer_address", "VARCHAR(300)"),
     ],
+    # Faz 5.2: gerçekçi galeri başvurusu künyesi. Eski başvurularda NULL kalır.
+    "dealer_applications": [
+        ("yetki_belgesi_no", "VARCHAR(50)"),
+        ("vergi_dairesi", "VARCHAR(150)"),
+        ("vergi_no", "VARCHAR(11)"),
+        ("adres", "VARCHAR(500)"),
+    ],
 }
 
 

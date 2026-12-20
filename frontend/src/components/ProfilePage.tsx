@@ -55,6 +55,9 @@ const ROLE_INFO: Record<Role, { label: string; quota: string; note: string }> = 
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
+/** Galeri başvurusunda alan altı hata gösterilebilen zorunlu alanlar. */
+type ApplicationField = 'dealer_name' | 'yetki_belgesi_no' | 'vergi_dairesi' | 'vergi_no' | 'adres'
+
 export function ProfilePage({ onChange }: ProfilePageProps) {
   const { user, updateProfile, refreshUser } = useSession()
 
@@ -114,8 +117,17 @@ function ProfileContent({
   // --- Başvuru formu (bireysel üye) ----------------------------------------
   const [formOpen, setFormOpen] = useState(false)
   const [applicationName, setApplicationName] = useState(user.dealer_name ?? '')
+  const [applicationYetki, setApplicationYetki] = useState('')
+  const [applicationVergiDairesi, setApplicationVergiDairesi] = useState('')
+  const [applicationVergiNo, setApplicationVergiNo] = useState('')
+  // Adres, onaylı galeri hesabında zaten doluysa hazır gelir.
+  const [applicationAdres, setApplicationAdres] = useState(user.dealer_address ?? '')
   const [applicationNote, setApplicationNote] = useState('')
   const [applicationError, setApplicationError] = useState<string | null>(null)
+  // Alan altı hata mesajları (alan adı → mesaj).
+  const [applicationFieldErrors, setApplicationFieldErrors] = useState<
+    Partial<Record<ApplicationField, string>>
+  >({})
   const [applicationBusy, setApplicationBusy] = useState(false)
   const [applicationSent, setApplicationSent] = useState(false)
 
@@ -271,19 +283,53 @@ function ProfileContent({
   // --- Galeri başvurusu ----------------------------------------------------
   const openApplicationForm = () => {
     setApplicationError(null)
+    setApplicationFieldErrors({})
     setFormOpen(true)
   }
 
   const cancelApplication = () => {
     setApplicationError(null)
+    setApplicationFieldErrors({})
     setFormOpen(false)
+  }
+
+  const clearFieldError = (field: ApplicationField) => {
+    setApplicationFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
   const submitApplication = async (event: React.FormEvent) => {
     event.preventDefault()
     if (applicationBusy) return
-    if (applicationName.trim().length < 2) {
-      setApplicationError('Galeri adı en az 2 karakter olmalı.')
+
+    // Zorunlu alan doğrulaması — sunucunun kurallarının aynısı; hatalar
+    // ilgili alanın altında gösterilir, form gönderilmez.
+    const errors: Partial<Record<ApplicationField, string>> = {}
+    if (applicationName.trim().length < 3) {
+      errors.dealer_name = 'Galeri / ticari unvan en az 3 karakter olmalı.'
+    }
+    if (applicationYetki.trim().length < 5) {
+      errors.yetki_belgesi_no = 'Yetki belgesi no en az 5 karakter olmalı.'
+    }
+    if (applicationVergiDairesi.trim().length < 3) {
+      errors.vergi_dairesi = 'Vergi dairesi en az 3 karakter olmalı.'
+    }
+    const vergiNo = applicationVergiNo.trim()
+    if (!vergiNo) {
+      errors.vergi_no = 'Vergi kimlik no (VKN/TCKN) zorunludur.'
+    } else if (!/^\d{10,11}$/.test(vergiNo)) {
+      errors.vergi_no = 'Vergi kimlik no yalnızca rakamlardan oluşmalı ve 10 veya 11 hane olmalı.'
+    }
+    if (applicationAdres.trim().length < 10) {
+      errors.adres = 'İşyeri / galeri adresi en az 10 karakter olmalı.'
+    }
+    setApplicationFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
+      setApplicationError('Lütfen zorunlu alanları eksiksiz doldurun.')
       return
     }
 
@@ -292,7 +338,11 @@ function ProfileContent({
     try {
       await dealerApi.apply({
         dealer_name: applicationName.trim(),
-        tax_or_note: applicationNote.trim() || null,
+        yetki_belgesi_no: applicationYetki.trim(),
+        vergi_dairesi: applicationVergiDairesi.trim(),
+        vergi_no: vergiNo,
+        adres: applicationAdres.trim(),
+        aciklama: applicationNote.trim() || null,
       })
       setApplicationSent(true)
       setFormOpen(false)
@@ -596,18 +646,156 @@ function ProfileContent({
                       onSubmit={submitApplication}
                       noValidate
                     >
+                      <div className="profile-grid-2">
+                        <div className="field">
+                          <label htmlFor="basvuru-galeri-ad">Galeri / Ticari Unvan*</label>
+                          <input
+                            id="basvuru-galeri-ad"
+                            className="input"
+                            type="text"
+                            placeholder="Örn. Hakan Otomotiv Ltd. Şti."
+                            value={applicationName}
+                            maxLength={200}
+                            disabled={applicationBusy}
+                            aria-required="true"
+                            aria-invalid={applicationFieldErrors.dealer_name ? true : undefined}
+                            aria-describedby={
+                              applicationFieldErrors.dealer_name ? 'basvuru-galeri-ad-hata' : undefined
+                            }
+                            onChange={(event) => {
+                              setApplicationName(event.target.value)
+                              clearFieldError('dealer_name')
+                            }}
+                          />
+                          {applicationFieldErrors.dealer_name ? (
+                            <span className="field-error" id="basvuru-galeri-ad-hata" role="alert">
+                              {applicationFieldErrors.dealer_name}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="basvuru-yetki">Yetki Belgesi No (İETTS)*</label>
+                          <input
+                            id="basvuru-yetki"
+                            className="input num"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="Örn. 3400123"
+                            value={applicationYetki}
+                            maxLength={50}
+                            disabled={applicationBusy}
+                            aria-required="true"
+                            aria-invalid={applicationFieldErrors.yetki_belgesi_no ? true : undefined}
+                            aria-describedby={
+                              applicationFieldErrors.yetki_belgesi_no
+                                ? 'basvuru-yetki-hata'
+                                : 'basvuru-yetki-yardim'
+                            }
+                            onChange={(event) => {
+                              setApplicationYetki(event.target.value)
+                              clearFieldError('yetki_belgesi_no')
+                            }}
+                          />
+                          <span className="field-help" id="basvuru-yetki-yardim">
+                            Ticaret İl Müdürlüğü&apos;nden alınan ikinci el motorlu kara taşıtı
+                            ticareti yetki belgesi no
+                          </span>
+                          {applicationFieldErrors.yetki_belgesi_no ? (
+                            <span className="field-error" id="basvuru-yetki-hata" role="alert">
+                              {applicationFieldErrors.yetki_belgesi_no}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="basvuru-vergi-dairesi">Vergi Dairesi*</label>
+                          <input
+                            id="basvuru-vergi-dairesi"
+                            className="input"
+                            type="text"
+                            placeholder="Örn. Beşiktaş"
+                            value={applicationVergiDairesi}
+                            maxLength={150}
+                            disabled={applicationBusy}
+                            aria-required="true"
+                            aria-invalid={applicationFieldErrors.vergi_dairesi ? true : undefined}
+                            aria-describedby={
+                              applicationFieldErrors.vergi_dairesi
+                                ? 'basvuru-vergi-dairesi-hata'
+                                : undefined
+                            }
+                            onChange={(event) => {
+                              setApplicationVergiDairesi(event.target.value)
+                              clearFieldError('vergi_dairesi')
+                            }}
+                          />
+                          {applicationFieldErrors.vergi_dairesi ? (
+                            <span className="field-error" id="basvuru-vergi-dairesi-hata" role="alert">
+                              {applicationFieldErrors.vergi_dairesi}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="basvuru-vergi-no">Vergi Kimlik No (VKN) / TCKN*</label>
+                          <input
+                            id="basvuru-vergi-no"
+                            className="input num"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="10 veya 11 hane"
+                            value={applicationVergiNo}
+                            maxLength={11}
+                            disabled={applicationBusy}
+                            aria-required="true"
+                            aria-invalid={applicationFieldErrors.vergi_no ? true : undefined}
+                            aria-describedby={
+                              applicationFieldErrors.vergi_no ? 'basvuru-vergi-no-hata' : undefined
+                            }
+                            onChange={(event) => {
+                              setApplicationVergiNo(event.target.value.replace(/\D/g, '').slice(0, 11))
+                              clearFieldError('vergi_no')
+                            }}
+                          />
+                          {applicationFieldErrors.vergi_no ? (
+                            <span className="field-error" id="basvuru-vergi-no-hata" role="alert">
+                              {applicationFieldErrors.vergi_no}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
                       <div className="field">
-                        <label htmlFor="basvuru-galeri-ad">Galeri Adı</label>
+                        <label htmlFor="basvuru-adres">İşyeri / Galeri Adresi*</label>
                         <input
-                          id="basvuru-galeri-ad"
+                          id="basvuru-adres"
                           className="input"
                           type="text"
-                          placeholder="Örn. Hakan Otomotiv"
-                          value={applicationName}
-                          maxLength={200}
+                          autoComplete="street-address"
+                          placeholder="Ticarethane / ofis adresi · Örn. Atatürk Cad. No: 42, Şişli / İstanbul"
+                          value={applicationAdres}
+                          maxLength={500}
                           disabled={applicationBusy}
-                          onChange={(event) => setApplicationName(event.target.value)}
+                          aria-required="true"
+                          aria-invalid={applicationFieldErrors.adres ? true : undefined}
+                          aria-describedby={
+                            applicationFieldErrors.adres ? 'basvuru-adres-hata' : 'basvuru-adres-yardim'
+                          }
+                          onChange={(event) => {
+                            setApplicationAdres(event.target.value)
+                            clearFieldError('adres')
+                          }}
                         />
+                        <span className="field-help" id="basvuru-adres-yardim">
+                          Ticarethane / ofis adresi. Başvurunuz onaylandığında galeri adresiniz
+                          olarak profilinize yazılır.
+                        </span>
+                        {applicationFieldErrors.adres ? (
+                          <span className="field-error" id="basvuru-adres-hata" role="alert">
+                            {applicationFieldErrors.adres}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="field">
@@ -665,13 +853,13 @@ function ProfileContent({
                       </div>
 
                       <div className="field">
-                        <label htmlFor="basvuru-not">Vergi No / Kısa Bilgi</label>
+                        <label htmlFor="basvuru-not">Ek Not / Açıklama (opsiyonel)</label>
                         <textarea
                           id="basvuru-not"
                           className="input textarea"
                           rows={3}
                           maxLength={1000}
-                          placeholder="Vergi numaranız veya galeriniz hakkında kısa bir açıklama"
+                          placeholder="Galeriniz hakkında iletmek istediğiniz kısa bir açıklama"
                           value={applicationNote}
                           disabled={applicationBusy}
                           onChange={(event) => setApplicationNote(event.target.value)}
