@@ -62,6 +62,7 @@ def _application_out(app: DealerApplication, user: User | None) -> DealerApplica
     if user is not None:
         out.user_full_name = user.full_name
         out.user_email = user.email
+        out.user_dealer_logo_url = user.dealer_logo_url
     return out
 
 
@@ -148,6 +149,7 @@ def list_users(
             role=user.role,  # type: ignore[arg-type]
             dealer_name=user.dealer_name,
             dealer_logo_url=user.dealer_logo_url,
+            dealer_address=user.dealer_address,
             listing_count=counts.get(user.id, 0),
             created_at=user.created_at,
             is_super_admin=roles.normalize_email(user.email) == admin_email,
@@ -222,6 +224,7 @@ def update_user_role(
     if payload.role != ROLE_DEALER and previous_role == ROLE_DEALER:
         target.dealer_name = None
         target.dealer_logo_url = None
+        target.dealer_address = None
 
     db.commit()
     db.refresh(target)
@@ -249,6 +252,7 @@ def update_user_role(
         role=target.role,  # type: ignore[arg-type]
         dealer_name=target.dealer_name,
         dealer_logo_url=target.dealer_logo_url,
+        dealer_address=target.dealer_address,
         listing_count=active_count,
         created_at=target.created_at,
         is_super_admin=roles.is_super_admin(target),

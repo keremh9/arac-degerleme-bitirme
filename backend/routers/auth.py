@@ -245,6 +245,19 @@ def update_me(payload: ProfileUpdateRequest, db: DbSession, user: CurrentUser) -
             )
         user.dealer_name = changes["dealer_name"]
 
+    if "dealer_address" in changes:
+        # Galeri adresi de ticari kimliğin parçasıdır: yalnızca onaylı galeri
+        # (ve yönetici) hesabı yazabilir; boş metin adresi siler.
+        if user.role not in (ROLE_DEALER, "admin"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Galeri adresi yalnızca onaylı galeri hesapları için "
+                    "güncellenebilir. Önce galeri başvurusunda bulunun."
+                ),
+            )
+        user.dealer_address = changes["dealer_address"]
+
     if "allow_phone_contact" in changes and changes["allow_phone_contact"] is not None:
         requested = bool(changes["allow_phone_contact"])
         if requested and not user.phone:

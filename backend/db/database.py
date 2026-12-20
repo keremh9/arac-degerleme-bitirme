@@ -109,6 +109,8 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("role", "VARCHAR(16) NOT NULL DEFAULT 'user'"),
         ("dealer_name", "VARCHAR(200)"),
         ("dealer_logo_url", "VARCHAR(500)"),
+        # Faz 5.2: ilan detayında gösterilen opsiyonel galeri adresi.
+        ("dealer_address", "VARCHAR(300)"),
     ],
 }
 

@@ -20,7 +20,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from backend.db.models import Listing, SavedListing, User
 from backend.dependencies import CurrentUser, DbSession, OptionalUser
@@ -115,8 +115,9 @@ def _saved_ids(db, user: User | None, listing_ids: list[int]) -> set[int]:
     return set(rows)
 
 
-# Satıcı bilgisi paketi: (maskelenmiş ad, telefon, rol, galeri adı, logo).
-OwnerMeta = tuple[str, str | None, str, str | None, str | None]
+# Satıcı bilgisi paketi:
+# (maskelenmiş ad, telefon, rol, galeri adı, logo, galeri adresi).
+OwnerMeta = tuple[str, str | None, str, str | None, str | None, str | None]
 
 
 def _to_meta(listing: Listing, saved: set[int], owners: dict[int, OwnerMeta]) -> ListingWithMeta:
@@ -127,14 +128,15 @@ def _to_meta(listing: Listing, saved: set[int], owners: dict[int, OwnerMeta]) ->
     # Satıcı bilgisi: maskeleme burada, tek yerde uygulanır. ``owners``
     # sözlüğü zaten gizlilik kurallarından geçmiş (maskelenmiş ad + yalnızca
     # izin verilmişse telefon) değerleri taşır.
-    name, phone, role, dealer_name, dealer_logo_url = owners.get(
-        listing.owner_id, ("Satıcı", None, "user", None, None)
+    name, phone, role, dealer_name, dealer_logo_url, dealer_address = owners.get(
+        listing.owner_id, ("Satıcı", None, "user", None, None, None)
     )
     meta.owner_display_name = name
     meta.owner_phone = phone
     meta.seller_role = role  # type: ignore[assignment]
     meta.dealer_name = dealer_name
     meta.dealer_logo_url = dealer_logo_url
+    meta.dealer_address = dealer_address
     return meta
 
 
@@ -159,11 +161,12 @@ def _owner_meta(db, listings: list[Listing]) -> dict[int, OwnerMeta]:
             User.role,
             User.dealer_name,
             User.dealer_logo_url,
+            User.dealer_address,
         ).where(User.id.in_(owner_ids))
     ).all()
 
     owners: dict[int, OwnerMeta] = {}
-    for user_id, full_name, phone, allow_phone, role, dealer_name, dealer_logo in rows:
+    for user_id, full_name, phone, allow_phone, role, dealer_name, dealer_logo, dealer_address in rows:
         is_dealer = role == "dealer"
         owners[user_id] = (
             mask_name(full_name),
@@ -171,6 +174,7 @@ def _owner_meta(db, listings: list[Listing]) -> dict[int, OwnerMeta]:
             role,
             dealer_name if is_dealer else None,
             dealer_logo if is_dealer else None,
+            dealer_address if is_dealer else None,
         )
     return owners
 
@@ -215,6 +219,28 @@ def preview_price(payload: PricePreviewRequest) -> PricePreviewOut:
 # ---------------------------------------------------------------------------
 # Listeleme
 # ---------------------------------------------------------------------------
+def _ci_equals(column, value: str):
+    """Büyük/küçük harf duyarsız eşitlik: tam eşleşme **veya** `lower()` eşleşmesi.
+
+    SQLite'ın ``lower()`` işlevi yalnızca ASCII harfleri katlar (``Ş``, ``ğ``,
+    ``Ö`` olduğu gibi kalır). Bu yüzden katalogdan gelen tam değer her zaman
+    tutar; ``lower()`` yalnızca ASCII harflerdeki farkı kapatır. İki taraf da
+    aynı kaynaktan (katalog/ilan) geldiğinde Türkçe karakterler birebir eşleşir.
+    """
+    text = value.strip()
+    return or_(column == text, func.lower(column) == text.lower())
+
+
+# Vitrin sıralaması: istemcinin gönderdiği değer → gerçek ORDER BY ifadesi.
+# ``None`` seçeneği "deals_only" modunun varsayılanıdır (fark yüzdesi artan).
+_SORT_COLUMNS = {
+    "newest": [Listing.created_at.desc(), Listing.id.desc()],
+    "price_asc": [Listing.asking_price.asc(), Listing.created_at.desc()],
+    "price_desc": [Listing.asking_price.desc(), Listing.created_at.desc()],
+    "km_asc": [Listing.km.asc(), Listing.created_at.desc()],
+}
+
+
 @router.get("/listings", response_model=list[ListingWithMeta], summary="İlanları listele")
 def list_listings(
     db: DbSession,
@@ -222,24 +248,59 @@ def list_listings(
     deals_only: bool = Query(default=False, description="Yalnızca fırsat ilanları"),
     brand: str | None = Query(default=None, max_length=100),
     model: str | None = Query(default=None, max_length=150),
+    package: str | None = Query(
+        default=None,
+        max_length=255,
+        description="Donanım paketi (örn. '1.6 TDI Comfortline'); equipment sütunuyla eşleşir",
+    ),
+    dealer: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Yalnızca bu onaylı galerinin ilanları (ticari ünvan)",
+    ),
     min_price: float | None = Query(default=None, ge=0),
     max_price: float | None = Query(default=None, ge=0),
+    min_year: int | None = Query(default=None, ge=1950, le=2030),
+    max_year: int | None = Query(default=None, ge=1950, le=2030),
+    min_km: float | None = Query(default=None, ge=0),
+    max_km: float | None = Query(default=None, ge=0),
+    damage: str | None = Query(
+        default=None,
+        pattern="^(clear|recorded)$",
+        description="Ağır hasar durumu: 'clear' (kaydı yok) veya 'recorded' (kayıtlı)",
+    ),
     owner_me: bool = Query(default=False, description="Yalnızca kendi ilanlarım"),
     only_dealers: bool = Query(
         default=False,
         description="Yalnızca onaylı galeri (dealer) hesaplarının ilanları",
     ),
+    sort: str | None = Query(
+        default=None,
+        pattern="^(newest|price_asc|price_desc|km_asc)$",
+        description="Sıralama: newest, price_asc, price_desc, km_asc",
+    ),
     include_inactive: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> list[ListingWithMeta]:
-    """İlanları listeler; fırsat vitrini ``deals_only=true`` ile beslenir.
+    """İlanları filtreler ve sıralar; vitrinin tüm filtre çubuğu buradan beslenir.
 
-    ``deals_only=true`` olduğunda sonuçlar fırsat derecesine göre sıralanır:
-    fark yüzdesi en negatif (en ucuz) ilan en üstte.
+    Filtreler:
+        * ``brand`` / ``model`` / ``package`` — katalogdaki Marka → Model → Paket
+          seçimiyle birebir aynı adlar. ``package`` ilanın ``equipment``
+          sütunuyla büyük/küçük harf duyarsız karşılaştırılır.
+        * ``min_price`` / ``max_price`` — istenen fiyat aralığı (₺).
+        * ``min_year`` / ``max_year`` — model yılı aralığı (uçlar dahil).
+        * ``min_km`` / ``max_km`` — kilometre aralığı (uçlar dahil).
+        * ``damage`` — ``clear`` (ağır hasar kaydı yok) veya ``recorded``.
+        * ``only_dealers`` — yalnızca onaylı galeri hesaplarının ilanları.
+        * ``dealer`` — tek bir onaylı galerinin ilanları (galeri adına
+          tıklandığında kullanılır; büyük/küçük harf duyarsız).
 
-    ``only_dealers=true`` yalnızca onaylı galeri hesaplarının ilanlarını
-    döndürür (vitrindeki "Sadece Onaylı Galeriler" filtresi).
+    Sıralama:
+        * ``sort`` verilmezse fırsat vitrininde fark yüzdesi artan, genel
+          listede en yeni önce gelir (eski davranış korunur).
+        * ``sort`` açıkça verilirse her zaman o sıralama uygulanır.
     """
     statement = select(Listing)
 
@@ -247,18 +308,36 @@ def list_listings(
         statement = statement.where(Listing.is_active.is_(True))
     if deals_only:
         statement = statement.where(Listing.is_deal.is_(True))
-    if only_dealers:
-        statement = statement.where(
-            Listing.owner_id.in_(select(User.id).where(User.role == "dealer"))
-        )
+    if only_dealers or dealer:
+        # Galeri filtresi yalnızca **onaylı** (role == 'dealer') hesapları
+        # kapsar. `dealer` adı eşleşmesi de bu kümeyle sınırlıdır; rolü
+        # düşürülmüş bir hesabın eski adıyla ilan sızdırması mümkün değil.
+        dealer_ids = select(User.id).where(User.role == "dealer")
+        if dealer:
+            dealer_ids = dealer_ids.where(_ci_equals(User.dealer_name, dealer))
+        statement = statement.where(Listing.owner_id.in_(dealer_ids))
     if brand:
-        statement = statement.where(Listing.brand.ilike(brand))
+        statement = statement.where(_ci_equals(Listing.brand, brand))
     if model:
-        statement = statement.where(Listing.model.ilike(model))
+        statement = statement.where(_ci_equals(Listing.model, model))
+    if package:
+        statement = statement.where(_ci_equals(func.coalesce(Listing.equipment, ""), package))
     if min_price is not None:
         statement = statement.where(Listing.asking_price >= min_price)
     if max_price is not None:
         statement = statement.where(Listing.asking_price <= max_price)
+    if min_year is not None:
+        statement = statement.where(Listing.model_year >= min_year)
+    if max_year is not None:
+        statement = statement.where(Listing.model_year <= max_year)
+    if min_km is not None:
+        statement = statement.where(Listing.km >= min_km)
+    if max_km is not None:
+        statement = statement.where(Listing.km <= max_km)
+    if damage == "clear":
+        statement = statement.where(Listing.damage_record == 0)
+    elif damage == "recorded":
+        statement = statement.where(Listing.damage_record == 1)
     if owner_me:
         if user is None:
             raise HTTPException(
@@ -267,11 +346,13 @@ def list_listings(
             )
         statement = statement.where(Listing.owner_id == user.id)
 
-    # Fırsat vitrininde en ucuz önce; genel listede en yeni önce.
-    if deals_only:
+    # Sıralama: açık `sort` her zaman kazanır; yoksa eski varsayılanlar.
+    if sort:
+        statement = statement.order_by(*_SORT_COLUMNS[sort])
+    elif deals_only:
         statement = statement.order_by(Listing.diff_pct.asc(), Listing.created_at.desc())
     else:
-        statement = statement.order_by(Listing.created_at.desc())
+        statement = statement.order_by(Listing.created_at.desc(), Listing.id.desc())
 
     statement = statement.limit(limit).offset(offset)
 

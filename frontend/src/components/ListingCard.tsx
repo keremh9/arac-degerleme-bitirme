@@ -36,6 +36,8 @@ export interface ListingCardProps {
   onEdit?: () => void
   /** Yalnızca sahip/admin görür. */
   onRemove?: () => void
+  /** Onaylı galeri adına tıklanınca: yalnızca o galerinin ilanları listelenir. */
+  onBrowseDealer?: (dealerName: string) => void
 }
 
 /** Kalem (düzenle) ikonu — 14px, ince çizgi. */
@@ -97,6 +99,7 @@ export function ListingCard({
   onOpen,
   onEdit,
   onRemove,
+  onBrowseDealer,
 }: ListingCardProps) {
   const photoCount = listing.photo_urls.length
   const title = listing.title ?? `${listing.brand} ${listing.model}`
@@ -210,9 +213,26 @@ export function ListingCard({
                     loading="lazy"
                   />
                 ) : null}
-                <span className="listing-seller-name" title={listing.dealer_name ?? undefined}>
-                  {listing.dealer_name ?? listing.owner_display_name}
-                </span>
+                {onBrowseDealer && listing.dealer_name ? (
+                  <button
+                    type="button"
+                    className="listing-seller-name listing-seller-name-link"
+                    title={`${listing.dealer_name} — tüm ilanlarını gör`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onBrowseDealer(listing.dealer_name as string)
+                    }}
+                  >
+                    {listing.dealer_name}
+                  </button>
+                ) : (
+                  <span
+                    className="listing-seller-name"
+                    title={listing.dealer_name ?? undefined}
+                  >
+                    {listing.dealer_name ?? listing.owner_display_name}
+                  </span>
+                )}
                 <VerifiedTick />
               </>
             ) : (

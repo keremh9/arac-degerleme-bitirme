@@ -17,6 +17,7 @@
 // sayfa yenilendiğinde seçim kaybolmaz.
 
 import type { CatalogSpecs, VehicleSelection } from '../api/types'
+import { CITIES } from './cities'
 
 export type Step =
   | 'anasayfa'
@@ -52,6 +53,18 @@ export const KM_STEP = 5_000
 // Hazır kilometre kısayolları (kaydırma çubuğunun yanında).
 export const KM_PRESETS = [0, 50_000, 100_000, 150_000, 200_000, 300_000]
 
+// Değerleme sihirbazında İl / Şehir alanının başlangıç değeri. Modelin
+// eğitildiği iller arasından en yaygın olanı seçilir: şehir boş bırakılırsa
+// model "Bilinmiyor" kategorisine düşer ve bölgesel piyasa farkı tahmine ve
+// SHAP katkılarına hiç yansımaz. Kullanıcı listeyi değiştirebilir.
+export const DEFAULT_CITY = 'İstanbul'
+
+/** Listede olmayan bir değer gelirse başlangıç iline düşer. */
+export function normalizeCity(value: string | null | undefined): string {
+  const text = (value ?? '').trim()
+  return CITIES.includes(text) ? text : DEFAULT_CITY
+}
+
 export interface FlowState {
   step: Step
   // Katalog seçimi
@@ -67,9 +80,12 @@ export interface FlowState {
   kayitSayisi: number
   dusukVeri: boolean
   veriSetindeVar: boolean
-  // Kilometre ve hasar
+  // Kilometre, hasar ve il
   km: number
   agirHasar: boolean
+  // Aracın bulunduğu il (lib/cities.ts listesinden). Modelin `city` özelliği
+  // hem fiyat tahminine hem SHAP katkılarına girer.
+  sehir: string
   // Görüntülenen ilanın kimliği (yalnızca 'ilan-detay' adımında dolu).
   ilanId: number | null
 }
@@ -87,6 +103,7 @@ export const EMPTY_FLOW: FlowState = {
   veriSetindeVar: true,
   km: 100_000,
   agirHasar: false,
+  sehir: DEFAULT_CITY,
   ilanId: null,
 }
 
@@ -159,8 +176,12 @@ export function isFlowStep(step: Step): boolean {
 /**
  * Rapor sayfasından ilan formuna taşınan araç künyesi.
  *
- * Kullanıcı "Bu Aracı İlan Olarak Yayınla" düğmesine bastığında akıştaki
- * seçim bu biçime çevrilip ilan formuna verilir; form alanları hazır gelir.
+ * Kullanıcı "Bu Bilgilerle İlan Ver" düğmesine bastığında akıştaki seçim bu
+ * biçime çevrilip ilan formuna verilir; form alanları hazır gelir.
+ *
+ * ``tahminiFiyat`` değerleme sonucundaki **net piyasa değeridir**; ilan
+ * formundaki "İstenen Satış Fiyatı" alanına başlangıç değeri olarak yazılır
+ * (satıcı değiştirebilir). Değerleme henüz tamamlanmadıysa ``null`` gelir.
  */
 export interface PrefillVehicle {
   marka: string
@@ -171,9 +192,12 @@ export interface PrefillVehicle {
   vites: string
   km: number
   agirHasar: boolean
+  /** Değerlemede seçilen il; ilan formundaki Şehir alanına aktarılır. */
+  sehir: string
+  tahminiFiyat: number | null
 }
 
-export function toPrefill(state: FlowState): PrefillVehicle | null {
+export function toPrefill(state: FlowState, tahminiFiyat: number | null = null): PrefillVehicle | null {
   if (!hasVehicle(state) || state.yil === null) return null
   return {
     marka: state.marka,
@@ -184,6 +208,8 @@ export function toPrefill(state: FlowState): PrefillVehicle | null {
     vites: state.vites,
     km: state.km,
     agirHasar: state.agirHasar,
+    sehir: state.sehir,
+    tahminiFiyat,
   }
 }
 
@@ -191,9 +217,10 @@ export function toPrefill(state: FlowState): PrefillVehicle | null {
  * Katalog seçimini API gövdesine çevirir.
  *
  * Teknik alanlar (yakıt, vites, kasa, motor hacmi, güç, kapı) paketten gelir;
- * araç kimliği ve yıl kullanıcının seçimidir. Renk, şehir ve satıcı tipi
- * Faz 1 akışında sorulmaz — model bunları "bilinmiyor" olarak impute eder,
- * bu yüzden gönderilmez.
+ * araç kimliği ve yıl kullanıcının seçimidir. Renk ve satıcı tipi sorulmaz —
+ * model bunları "bilinmiyor" olarak impute eder. İl / şehir ise Kilometre ve
+ * Ağır Hasar adımında seçilir (bkz. `FlowState.sehir`) ve tahmin ile SHAP
+ * açıklamasına gönderilir.
  */
 export function toSelection(state: FlowState): VehicleSelection | null {
   if (!hasVehicle(state) || state.yil === null) return null

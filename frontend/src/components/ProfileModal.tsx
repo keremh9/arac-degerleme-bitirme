@@ -5,7 +5,8 @@
 //
 //   Herkes        → Ad Soyad, Telefon, telefon iletişim izni
 //                   + Hesap bilgi kartı (rol ve ilan hakkı)
-//   Onaylı Galeri → ek olarak Galeri Adı ve Galeri Logosu yükleme kutusu
+//   Onaylı Galeri → ek olarak Galeri Adı, opsiyonel Galeri Adresi ve Galeri
+//                   Logosu yükleme kutusu
 //   Bireysel Üye  → ek olarak "Onaylı Galeri Hesabına Geçiş" başvuru kartı
 //                   (başvurusu varsa "Başvurunuz yönetici incelemesinde")
 //
@@ -63,6 +64,7 @@ export function ProfileModal({ onClose, onSaved }: ProfileModalProps) {
   const isAdmin = user?.role === 'admin'
   const canHaveGallery = isDealer || isAdmin
   const [dealerName, setDealerName] = useState(user?.dealer_name ?? '')
+  const [dealerAddress, setDealerAddress] = useState(user?.dealer_address ?? '')
   const [logoUrl, setLogoUrl] = useState(user?.dealer_logo_url ?? null)
   const [logoError, setLogoError] = useState<string | null>(null)
   const [logoBusy, setLogoBusy] = useState(false)
@@ -96,7 +98,12 @@ export function ProfileModal({ onClose, onSaved }: ProfileModalProps) {
         allow_phone_contact: Boolean(phone.trim()) && allowPhone,
         // Galeri adı yalnızca galeri/yönetici rolünde gönderilir; sunucu
         // diğer rollerde 403 döner.
-        ...(canHaveGallery ? { dealer_name: dealerName.trim() || null } : {}),
+        ...(canHaveGallery
+          ? {
+              dealer_name: dealerName.trim() || null,
+              dealer_address: dealerAddress.trim() || null,
+            }
+          : {}),
       })
       setSaved(true)
       setSaving(false)
@@ -255,6 +262,24 @@ export function ProfileModal({ onClose, onSaved }: ProfileModalProps) {
               />
               <span className="field-help">
                 İlanlarınızda ve vitrin kartlarında görünen ticari ünvan.
+              </span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="profil-galeri-adres">Galeri Adresi (opsiyonel)</label>
+              <input
+                id="profil-galeri-adres"
+                className="input"
+                type="text"
+                placeholder="Örn. Atatürk Cad. No: 42, Şişli / İstanbul"
+                value={dealerAddress}
+                maxLength={300}
+                disabled={saving}
+                onChange={(event) => setDealerAddress(event.target.value)}
+              />
+              <span className="field-help">
+                İlan detayındaki satıcı kartında, galeri adınızın altında görünür.
+                Boş bırakırsanız adres satırı çizilmez.
               </span>
             </div>
 

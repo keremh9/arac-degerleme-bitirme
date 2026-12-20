@@ -47,10 +47,13 @@ import {
   hashForStep,
   hasVehicle,
   listingIdFromHash,
+  normalizeCity,
   stepFromHash,
   toPrefill,
 } from './lib/flow'
 import type { FlowState, PrefillVehicle, Step } from './lib/flow'
+import { DEFAULT_LISTING_FILTERS, dealerFilter } from './lib/listingFilters'
+import type { ListingFilters } from './lib/listingFilters'
 import { useSession } from './state/session'
 
 /** İlan verme sayfasının düzenleme modunda ihtiyaç duyduğu alanlar. */
@@ -61,6 +64,12 @@ interface CreateListingEdit {
   asking_price: number
   city: string | null
   photo_urls: string[]
+  brand: string
+  model: string
+  model_year: number
+  equipment: string | null
+  km: number
+  damage_record: number
 }
 
 export function App() {
@@ -92,6 +101,10 @@ export function App() {
   // Vitrin listesinin yenilenmesi için sayaç (yeni ilan yayımlandığında artar).
   const [listingsVersion, setListingsVersion] = useState(0)
   const [mineOnly, setMineOnly] = useState(false)
+  // Vitrin filtreleri uygulama düzeyinde tutulur: ilan detayından "← İlanlara
+  // Dön" ile gelindiğinde veya galeri adına tıklanıp tek galeriye süzüldüğünde
+  // seçim kaybolmaz.
+  const [listingFilters, setListingFilters] = useState<ListingFilters>(DEFAULT_LISTING_FILTERS)
 
   // --- Yönlendirme -------------------------------------------------------
   // Adres çubuğundaki değişiklikleri (geri/ileri tuşu) izler.
@@ -136,6 +149,24 @@ export function App() {
 
   /** İlan detayından vitrine dönüş. */
   const backToListings = useCallback(() => goTo('ilanlar'), [goTo])
+
+  /**
+   * İlan detayındaki galeri adına tıklama: vitrin yalnızca o onaylı galerinin
+   * ilanlarını gösterecek şekilde süzülür (diğer filtreler sıfırlanır).
+   */
+  const browseDealer = useCallback(
+    (dealerName: string) => {
+      setMineOnly(false)
+      setListingFilters(dealerFilter(dealerName))
+      goTo('ilanlar')
+    },
+    [goTo],
+  )
+
+  /** Galeri filtresini kaldır (vitrindeki "Galeri: X ✕" çipi). */
+  const clearDealerFilter = useCallback(() => {
+    setListingFilters((current) => ({ ...current, dealer: '' }))
+  }, [])
 
   /** Hesap menüsü: "Üye & Galeri Yönetimi" tam sayfası. */
   const openAdmin = useCallback(() => goTo('yonetim'), [goTo])
@@ -249,6 +280,13 @@ export function App() {
     setFlow((current) => ({ ...current, agirHasar }))
   }, [])
 
+  // İl / Şehir: yalnızca listedeki iller kabul edilir (modelin eğitildiği
+  // kategoriler); beklenmeyen bir değer başlangıç iline düşer.
+  const setCity = useCallback((sehir: string) => {
+    setCalculationError(null)
+    setFlow((current) => ({ ...current, sehir: normalizeCity(sehir) }))
+  }, [])
+
   // --- Adım geçişleri ----------------------------------------------------
   /**
    * Ana sayfadaki "Aracını Değerle": akış sıfırlanır ve doğrudan 1. Adım:
@@ -351,9 +389,12 @@ export function App() {
     openCreateListing(null)
   }, [openCreateListing])
 
-  /** Rapor sayfasındaki "Bu Aracı İlan Olarak Yayınla". */
+  /**
+   * Rapor sayfasındaki "Bu Bilgilerle İlan Ver": araç künyesi + modelin net
+   * tahmini fiyatı ilan formuna aktarılır (fiyat alanına başlangıç değeri).
+   */
   const createFromReport = useCallback(
-    () => openCreateListing(toPrefill(flow)),
+    (prediction: number | null) => openCreateListing(toPrefill(flow, prediction)),
     [flow, openCreateListing],
   )
 
@@ -370,6 +411,9 @@ export function App() {
     setPrefill(null)
     setEditing(null)
     setMineOnly(false)
+    // Yeni yayımlanan ilan, vitrindeki eski filtrelerin altında gizli
+    // kalmasın: vitrin filtresi "Tümü"ye sıfırlanır (bkz. ListingsPage).
+    setListingFilters(DEFAULT_LISTING_FILTERS)
     setListingsVersion((value) => value + 1)
     goTo('ilanlar')
   }, [goTo])
@@ -392,6 +436,12 @@ export function App() {
           asking_price: detail.asking_price,
           city: detail.city,
           photo_urls: detail.photo_urls,
+          brand: detail.brand,
+          model: detail.model,
+          model_year: detail.model_year,
+          equipment: detail.equipment,
+          km: detail.km,
+          damage_record: detail.damage_record,
         })
         goTo('ilan-ver')
       } catch {
@@ -414,6 +464,7 @@ export function App() {
       return
     }
     setMineOnly(true)
+    setListingFilters(DEFAULT_LISTING_FILTERS)
     setListingsVersion((value) => value + 1)
     goTo('ilanlar')
   }, [goTo, user])
@@ -517,6 +568,7 @@ export function App() {
             flow={flow}
             onKmChange={setKm}
             onDamageChange={setDamage}
+            onCityChange={setCity}
             onBack={backToSelection}
             onCalculate={calculate}
             calculating={calculating}
@@ -540,9 +592,13 @@ export function App() {
             onCreateListing={createFromHeader}
             mineOnly={mineOnly}
             onToggleMine={toggleMine}
+            filters={listingFilters}
+            onFiltersChange={setListingFilters}
+            onClearDealer={clearDealerFilter}
             refreshKey={listingsVersion}
             onOpenListing={openListing}
             onEditListing={(id) => void editListing(id)}
+            onBrowseDealer={browseDealer}
           />
         )
       case 'ilan-detay':
@@ -555,6 +611,7 @@ export function App() {
             onRequireAuth={() => setAuthModal({ forListing: false })}
             onEdit={(id) => void editListing(id)}
             onDeleted={onListingDeleted}
+            onBrowseDealer={browseDealer}
           />
         ) : (
           <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
@@ -617,7 +674,10 @@ export function App() {
     flow,
     goTo,
     listingsVersion,
+    listingFilters,
     mineOnly,
+    browseDealer,
+    clearDealerFilter,
     navigateStep,
     onPublished,
     pickBrand,
@@ -625,6 +685,7 @@ export function App() {
     pickPackage,
     pickYear,
     prefill,
+    setCity,
     setDamage,
     setKm,
     setVites,

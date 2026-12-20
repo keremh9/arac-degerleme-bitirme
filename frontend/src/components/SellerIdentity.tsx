@@ -84,6 +84,11 @@ export interface SellerIdentityProps {
   size?: 'sm' | 'md'
   /** Rozeti avatarın yanında mı yoksa altında mı göstereceğiz. */
   showBadge?: boolean
+  /**
+   * Onaylı galeri adına tıklanınca çağrılır (o galerinin ilanlarını listele).
+   * Verilmezse ad düz metin kalır.
+   */
+  onDealerClick?: () => void
 }
 
 /**
@@ -103,6 +108,7 @@ export function SellerIdentity({
   dealerLogoUrl,
   size = 'sm',
   showBadge = true,
+  onDealerClick,
 }: SellerIdentityProps) {
   const isDealer = role === 'dealer'
   const isAdmin = role === 'admin'
@@ -120,9 +126,23 @@ export function SellerIdentity({
       </span>
 
       <span className="seller-identity-text">
-        <span className="seller-identity-name" title={name}>
-          {name}
-        </span>
+        {isDealer && onDealerClick ? (
+          <button
+            type="button"
+            className="seller-identity-name seller-identity-name-link"
+            title={`${name} — tüm ilanlarını gör`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onDealerClick()
+            }}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="seller-identity-name" title={name}>
+            {name}
+          </span>
+        )}
         {showBadge && !isDealer ? (
           isAdmin ? (
             <AdminBadge compact />

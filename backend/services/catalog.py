@@ -344,6 +344,51 @@ class CatalogService:
             key=lambda item: item["ad"],
         )
 
+    def all_packages(self, brand: str, model: str) -> list[dict[str, Any]]:
+        """Bir marka-modelin **tüm yıllardaki** paketleri (yıl aralığından bağımsız).
+
+        İlan filtresindeki bağımlı Marka → Model → Paket seçimi yıl sormaz;
+        bir ilanın paketi hangi model yılında satıldığından bağımsız olarak
+        bu listeden seçilebilmelidir. Aynı paket adı birden çok yılda
+        geçiyorsa **tek satırda** birleştirilir; kayıt sayıları toplanır,
+        ``dusuk_veri`` toplam sayıya göre yeniden hesaplanır.
+        """
+        veri_model = self._veri_adi(brand, model)
+        toplam: dict[str, int] = {}
+        for (candidate_brand, candidate_model, _year, paket), count in self._package_counts.items():
+            if candidate_brand == brand and candidate_model == veri_model:
+                ad = str(paket)
+                toplam[ad] = toplam.get(ad, 0) + int(count)
+
+        if toplam:
+            items = [
+                {
+                    "ad": ad,
+                    "kayit_sayisi": count,
+                    "dusuk_veri": count < LOW_DATA_THRESHOLD,
+                    "veri_setinde_var": True,
+                }
+                for ad, count in toplam.items()
+            ]
+            return sorted(items, key=lambda item: (-item["kayit_sayisi"], item["ad"]))
+
+        # Veri setinde hiç kayıt yok: tamamlayıcı katalog paketleri.
+        spec = self._ek_model(brand, model)
+        if spec is None:
+            return []
+        return sorted(
+            [
+                {
+                    "ad": str(paket["ad"]),
+                    "kayit_sayisi": 0,
+                    "dusuk_veri": True,
+                    "veri_setinde_var": False,
+                }
+                for paket in spec.get("paketler", [])
+            ],
+            key=lambda item: item["ad"],
+        )
+
     @staticmethod
     def _paket_yila_uygun(paket: dict[str, Any], year: int) -> bool:
         """Tamamlayıcı katalog paketi verilen model yılında geçerli mi?"""

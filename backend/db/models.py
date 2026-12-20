@@ -104,6 +104,11 @@ class User(Base):
     # Onaylı galerinin ticari ünvanı ve logosu ('dealer' rolünde anlamlı).
     dealer_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     dealer_logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # İlan detayında satıcı kartında gösterilen **opsiyonel** galeri adresi
+    # (Faz 5.2). Yalnızca onaylı galeri hesaplarında doldurulur ve telefon
+    # izninden bağımsızdır: adres ticari bir bilgidir, kişisel cep numarası
+    # gibi rıza gerektirmez. Boş bırakılırsa detayda adres satırı çizilmez.
+    dealer_address: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

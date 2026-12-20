@@ -37,6 +37,7 @@ yenilendiğinde seçim kaybolmaz (`src/lib/flow.ts`).
 | `lib/flow.ts` | `Step` türü, akış durumu, km sabitleri, hash ↔ adım dönüşümleri |
 | `lib/cities.ts` | 15 il (modelin eğitildiği illerle birebir aynı) |
 | `lib/format.ts` | `tr-TR` sayı, fiyat, kilometre ve yıl biçimlendirme |
+| `lib/listingFilters.ts` | İlan filtresi durumu (`ListingFilters`, `DEFAULT_LISTING_FILTERS`), `filtersToQuery` ve `dealerFilter` — filtreler sayfa geçişlerinde korunur |
 
 ### `components/`
 
@@ -50,12 +51,12 @@ yenilendiğinde seçim kaybolmaz (`src/lib/flow.ts`).
 | `KmDamagePage.tsx` | Kilometre kaydırıcısı, kısayollar ve ağır hasar beyanı |
 | `ReportPage.tsx` | Rapor verisini çeker (`/predict`, `/explain`, `/comparables`) ve parçaları birleştirir |
 | `ReportParts.tsx` | `ValueCard`, `ShapCard`, `CompareBar`, `PriceCoach`, `ExpenseCard`, `ReportStrip` |
-| `ListingsPage.tsx` · `ListingCard.tsx` | 4 sütunlu kompakt vitrin (≥1200px) ve ortak ilan kartı: kapak + fotoğraf sayısı, 2 satırlık başlık, tek satır özet (`yıl · km · hasar`), fiyat ve satıcı. Kaydet düğmesi karttan kaldırıldı; Düzenle/Sil yalnızca ilan sahibine ve yöneticiye görünür. "Sadece Onaylı Galeriler" filtresi |
-| `ListingDetailPage.tsx` · `Lightbox.tsx` | Tam sayfa ilan detayı ve tam ekran fotoğraf galerisi (ok tuşları + `Esc`) |
-| `CreateListingPage.tsx` · `VehiclePicker.tsx` · `PhotoUploader.tsx` · `PriceCoachHint.tsx` | İlan verme akışı: araç seçimi, fotoğraf yükleme/kapak seçimi, canlı fiyat koçu. `edit` prop'u verildiğinde aynı sayfa **İlanı Düzenle** moduna geçer (`PATCH /listings/{id}`) |
+| `ListingsPage.tsx` · `ListingCard.tsx` · `ListingFilterSidebar.tsx` | 4 sütunlu kompakt vitrin (≥1200px) solda sabit **filtre sütunuyla** (Marka → Model → Paket, fiyat/yıl/km aralığı, ağır hasar, Sadece Onaylı Galeriler, Filtrele/Temizle); <1200px'te açılır panel. Üstte sonuç sayacı ve sıralama (En Yeni, Fiyat Artan, Fiyat Azalan, Km En Düşük), aktif filtre çipleri. Ortak ilan kartı: kapak + fotoğraf sayısı, 2 satırlık başlık, tek satır özet (`yıl · km · hasar`), fiyat ve satıcı (galeri adına tıklayınca yalnızca o galerinin ilanları). Kaydet düğmesi karttan kaldırıldı; Düzenle/Sil yalnızca ilan sahibine ve yöneticiye görünür |
+| `ListingDetailPage.tsx` · `Lightbox.tsx` · `SellerIdentity.tsx` | Tam sayfa ilan detayı: satıcının fiyatı yanında **sistem tahmini karşılaştırması**, galeri adresi, galeri adına tıklayınca o galerinin ilanları; tam ekran fotoğraf galerisi (ok tuşları + `Esc`) |
+| `CreateListingPage.tsx` · `VehiclePicker.tsx` · `PhotoUploader.tsx` · `PriceCoachHint.tsx` | İlan verme akışı: bağımlı Marka → Model → Paket seçimi (filtrelerle aynı hiyerarşi), fotoğraf yükleme/kapak seçimi, canlı fiyat koçu. Rapor ekranındaki **Bu Bilgilerle İlan Ver** aracı ve tahmini fiyatı forma aktarır. `edit` prop'u verildiğinde aynı sayfa **İlanı Düzenle** moduna geçer (künye kilitli, `PATCH /listings/{id}`) |
 | `SavedListingsPage.tsx` | Kaydedilen ilanlar |
 | `AuthModal.tsx` · `GoogleSignInButton.tsx` · `Modal.tsx` | Giriş/Üye Ol penceresi, resmî Google "G" düğmesi, erişilebilir ortak pencere (odak tuzağı, `Esc`) |
-| `ProfileModal.tsx` · `PhoneNotice.tsx` | Bilgilerimi düzenle (telefon + iletişim izni), hesap rolü/kota kartı, galeri adı + logo yükleme (galeri/yönetici) veya galeri başvuru formu (bireysel), telefon ekleme uyarısı |
+| `ProfileModal.tsx` · `PhoneNotice.tsx` | Bilgilerimi düzenle (telefon + iletişim izni), hesap rolü/kota kartı, galeri adı + logo yükleme + **galeri adresi** (galeri/yönetici) veya galeri başvuru formu (bireysel), telefon ekleme uyarısı |
 | `BrandLogo.tsx` | `simple-icons@14.5.0` marka amblemleri, `currentColor` ile boyanır |
 | `Footer.tsx` · `ui.tsx` | Kaynak/yasal bilgilendirme; ortak yükleme, boş ve hata bileşenleri |
 

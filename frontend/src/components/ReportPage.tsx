@@ -33,8 +33,12 @@ import { ErrorState, SkeletonBlock } from './ui'
 interface ReportPageProps {
   flow: FlowState
   onEdit: () => void
-  /** "Bu Aracı İlan Olarak Yayınla": ilan formuna hazır araçla geçer. */
-  onCreateListing: () => void
+  /**
+   * "Bu Bilgilerle İlan Ver": ilan formuna hazır araçla geçer. Net tahmini
+   * fiyat da iletilir; form "İstenen Satış Fiyatı" alanına bu değeri yazar.
+   * Tahmin henüz gelmediyse (veya hata verdiyse) ``null`` gider.
+   */
+  onCreateListing: (prediction: number | null) => void
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -64,10 +68,13 @@ export function ReportPage({ flow, onEdit, onCreateListing }: ReportPageProps) {
       transmission: selection.vites || teknikText(selection.teknik, 'transmission'),
       body_type: teknikText(selection.teknik, 'body_type'),
       drive_type: teknikText(selection.teknik, 'drive_type'),
+      // İl / Şehir hem tahmine hem SHAP açıklamasına gider. Değer her zaman
+      // lib/cities.ts listesinden gelir (bkz. flow.sehir / normalizeCity).
+      city: flow.sehir,
       damage_record: flow.agirHasar ? 1 : 0,
       damage_unspecified: 0,
     }
-  }, [selection, flow.km, flow.agirHasar])
+  }, [selection, flow.km, flow.agirHasar, flow.sehir])
 
   const [data, setData] = useState<PredictionResponse | null>(null)
   const [predictionError, setPredictionError] = useState<string | null>(null)
@@ -216,8 +223,9 @@ export function ReportPage({ flow, onEdit, onCreateListing }: ReportPageProps) {
         selection={selection}
         km={flow.km}
         hasDamage={flow.agirHasar}
+        city={flow.sehir}
         onEdit={onEdit}
-        onCreateListing={onCreateListing}
+        onCreateListing={() => onCreateListing(data?.valuation.prediction ?? null)}
       />
 
       {predictionLoading ? (

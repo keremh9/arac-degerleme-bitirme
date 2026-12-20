@@ -28,7 +28,7 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 |---|---|
 | `valuation.py` | `POST /predict`, `POST /predict/what-if`, `POST /explain`, `POST /expenses`, `GET /catalog`, `GET /catalog/specs`, `GET /comparables`, `GET /market-trends` |
 | `auth.py` | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `PATCH /auth/me` |
-| `listings.py` | `GET/POST/PATCH/PUT/DELETE /listings`, `GET /listings/{id}`, `POST /listings/upload-photos`, `POST /listings/preview-price`, `POST /listings/compare`. `GET /listings` `only_dealers=true` filtresini kabul eder; yanıtlar `seller_role`, `dealer_name`, `dealer_logo_url` taşır |
+| `listings.py` | `GET/POST/PATCH/PUT/DELETE /listings`, `GET /listings/{id}`, `POST /listings/upload-photos`, `POST /listings/preview-price`, `POST /listings/compare`. `GET /listings` filtreleri: `brand`, `model`, `package`, `dealer`, `min_price`, `max_price`, `min_year`, `max_year`, `min_km`, `max_km`, `damage=clear\|recorded`, `only_dealers=true`, `mine=true`, `deals_only=true`; sıralama `sort=newest\|price_asc\|price_desc\|km_asc`. Yanıtlar `seller_role`, `dealer_name`, `dealer_logo_url`, `dealer_address` taşır |
 | `users.py` | `GET/POST /users/me/dealer-application`, `POST /users/me/dealer-logo` (yalnızca galeri/yönetici, PNG/JPEG/WebP, en fazla 2 MB) |
 | `admin.py` | `GET /admin/users?q=`, `PATCH /admin/users/{id}/role`, `POST /admin/dealer-applications/{id}/decide`. Hepsi `role == "admin"` gerektirir |
 | `saved.py` | `GET /saved-listings`, `POST /saved-listings/{id}`, `DELETE /saved-listings/{id}` |
@@ -38,7 +38,7 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 | Dosya | Sorumluluk |
 |---|---|
 | `valuation.py` | `ml/` katmanına tek köprü. Model, ön işleme dönüştürücüsü, SHAP açıklayıcısı ve aralık kalibratörü süreç ömrü boyunca **bir kez** yüklenir; tahmin + aralık paketlemesi ve fırsat eşiği tek yerde uygulanır |
-| `catalog.py` | Marka → Model → Yıl → Paket hiyerarşisi gerçek veri setinden üretilir; 5 kayıttan az kombinasyonlar `dusuk_veri: true` ile işaretlenir, `ek_katalog.json` modelleri `kayit_sayisi: 0` ile eklenir |
+| `catalog.py` | Marka → Model → Yıl → Paket hiyerarşisi gerçek veri setinden üretilir; 5 kayıttan az kombinasyonlar `dusuk_veri: true` ile işaretlenir, `ek_katalog.json` modelleri `kayit_sayisi: 0` ile eklenir. `seviye=paket` için `yil` verilmezse `all_packages` tüm yılların paketlerini birleştirir (ilan filtreleriyle aynı liste) |
 | `expenses.py` | Saf ve deterministik 2026 gider hesabı: noter devir (nispi harç + noter ücreti + tescil + yazı ücreti), plaka basım, yıllık MTV (I) sayılı tarife, trafik sigortası + kasko referans bandı. Hiçbir tutar kodda sabit değildir |
 | `market.py` | Temizlenmiş veri setini tembel (lazy) yükler; emsal sorguları ve piyasa özeti/trendleri üretir |
 | `privacy.py` | Satıcı adı maskeleme (`Kerem H.`), telefon normalizasyonu (`05321234567`), görünen biçim ve `tel:` bağlantısı. Gizlilik kuralının tek uygulama noktası |
@@ -49,7 +49,7 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 
 | Dosya | İçerik |
 |---|---|
-| `models.py` | `users` (e-posta/şifre + Google, telefon ve iletişim izni, **rol / galeri adı / galeri logosu**), `listings` (tahmin ve aralık **oluşturma anında dondurulur**), `saved_listings` (bileşik PK), `valuation_history`, `dealer_applications` (galeri başvuruları) |
+| `models.py` | `users` (e-posta/şifre + Google, telefon ve iletişim izni, **rol / galeri adı / galeri logosu / galeri adresi**), `listings` (tahmin ve aralık **oluşturma anında dondurulur**), `saved_listings` (bileşik PK), `valuation_history`, `dealer_applications` (galeri başvuruları) |
 | `database.py` | Motor ve oturum fabrikası; açılışta `_apply_light_migrations` ile `ALTER TABLE` — mevcut SQLite dosyası veri kaybı olmadan güncellenir; ardından süper yönetici e-postası `admin` rolüne senkronlanır |
 | `seed.py` | Yalnızca demo kullanıcı. **Sahte ilan, stok fotoğraf veya uydurma fiyat üretilmez** |
 

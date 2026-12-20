@@ -1,18 +1,22 @@
-// Sayfa 3 — Kilometre ve Ağır Hasar
+// Sayfa 3 — Kilometre, Ağır Hasar ve İl / Şehir
 //
 // Kilometre elle yazılmaz: 0–400.000 km arasında 5.000 km adımlarla ilerleyen
 // bir kaydırma çubuğu vardır ve seçilen değer üstte büyük gösterilir.
 // Ağır hasar kaydı iki sade seçim kutusudur; "Yok" varsayılan seçilidir.
+// İl / Şehir, modelin eğitildiği 15 ili (`lib/cities.ts`) sunan bir açılır
+// listedir; seçilen il tahmin ve SHAP açıklamasına `city` olarak gider.
 // Altta "Araç Değerini Hesapla" düğmesi raporu başlatır.
 
 import type { FlowState } from '../lib/flow'
 import { KM_MAX, KM_MIN, KM_PRESETS, KM_STEP } from '../lib/flow'
+import { CITIES } from '../lib/cities'
 import { formatKm } from '../lib/format'
 
 interface KmDamagePageProps {
   flow: FlowState
   onKmChange: (km: number) => void
   onDamageChange: (hasDamage: boolean) => void
+  onCityChange: (city: string) => void
   onBack: () => void
   onCalculate: () => void
   calculating: boolean
@@ -23,6 +27,7 @@ export function KmDamagePage({
   flow,
   onKmChange,
   onDamageChange,
+  onCityChange,
   onBack,
   onCalculate,
   calculating,
@@ -62,6 +67,7 @@ export function KmDamagePage({
               * düşük veri
             </span>
           ) : null}
+          {flow.sehir ? <span className="tag">{flow.sehir}</span> : null}
         </div>
       </div>
 
@@ -173,6 +179,41 @@ export function KmDamagePage({
               <span>Araç başına kaza veya ağır hasar kaydı işlenmiş.</span>
             </span>
           </button>
+        </div>
+      </section>
+
+      {/* --- İl / Şehir --------------------------------------------------- */}
+      <section className="card stage" aria-labelledby="sehir-baslik">
+        <div className="stage-head">
+          <div>
+            <h2 id="sehir-baslik" className="stage-title">
+              İl / Şehir
+            </h2>
+            <p className="stage-note">
+              Aracın bulunduğu ili seçin. Bölgesel piyasa farkı hem tahmini
+              değere hem de fiyatı etkileyen etkenlere yansır.
+            </p>
+          </div>
+        </div>
+
+        <div className="field city-field">
+          <label htmlFor="degerleme-sehir">Şehir</label>
+          <select
+            id="degerleme-sehir"
+            className="input select"
+            value={flow.sehir}
+            onChange={(event) => onCityChange(event.target.value)}
+            aria-describedby="degerleme-sehir-yardim"
+          >
+            {CITIES.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="field-help" id="degerleme-sehir-yardim">
+            Modelin eğitildiği iller arasından seçim yapılır.
+          </span>
         </div>
       </section>
 

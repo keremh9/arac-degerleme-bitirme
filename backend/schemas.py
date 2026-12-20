@@ -183,13 +183,16 @@ class ProfileUpdateRequest(BaseModel):
     allow_phone_contact: bool | None = None
     # Yalnızca 'dealer' rolünde etkilidir; diğer rollerde 403 döner.
     dealer_name: str | None = Field(default=None, max_length=200)
+    # İlan detayındaki satıcı kartında görünen opsiyonel galeri adresi.
+    # Yalnızca 'dealer' (veya 'admin') rolünde yazılabilir; boş metin adresi siler.
+    dealer_address: str | None = Field(default=None, max_length=300)
 
     @field_validator("phone")
     @classmethod
     def _clean_phone(cls, value: str | None) -> str | None:
         return clean_phone(value)
 
-    @field_validator("full_name", "dealer_name")
+    @field_validator("full_name", "dealer_name", "dealer_address")
     @classmethod
     def _strip_name(cls, value: str | None) -> str | None:
         if value is None:
@@ -232,6 +235,8 @@ class UserOut(BaseModel):
     role: Literal["admin", "dealer", "user"] = "user"
     dealer_name: str | None = None
     dealer_logo_url: str | None = None
+    # Opsiyonel galeri adresi (yalnızca galeri hesabında anlamlı).
+    dealer_address: str | None = None
     # Kurucu süper yönetici mi? Arayüzde rol seçici kilitli gösterilir ve
     # hiçbir istek bu hesabın rolünü düşüremez (bkz. ``services/roles.py``).
     is_super_admin: bool = False
@@ -336,6 +341,8 @@ class ListingUpdate(BaseModel):
     model_year: float | None = Field(default=None, ge=1950, le=2030)
     damage_record: int | None = Field(default=None, ge=0, le=1)
     damage_unspecified: int | None = Field(default=None, ge=0, le=1)
+    # İlan formundaki şehir alanı düzenlemede güncellenebilir (boş = sil).
+    city: str | None = Field(default=None, max_length=80)
     is_active: bool | None = None
 
 
@@ -414,6 +421,9 @@ class ListingWithMeta(ListingOut):
     # galeri adı gösterilir.
     dealer_name: str | None = None
     dealer_logo_url: str | None = None
+    # Opsiyonel galeri adresi (galeri hesabı doldurduysa). Telefon gibi rıza
+    # gerektirmez: ticari adrestir, kişisel iletişim numarası değildir.
+    dealer_address: str | None = None
 
 
 class PricePreviewOut(BaseModel):
@@ -491,6 +501,9 @@ class DealerApplicationOut(BaseModel):
     # Yönetici panelinde başvuranı tanıtmak için (yalnızca yönetim yanıtı).
     user_full_name: str | None = None
     user_email: str | None = None
+    # Başvuranın hesabında yüklü galeri logosu (varsa). Yönetim paneli başvuru
+    # kartında önizleme gösterir; logoyu yüklememişse boş kalır.
+    user_dealer_logo_url: str | None = None
 
 
 class DealerApplicationDecision(BaseModel):
@@ -510,6 +523,7 @@ class AdminUserOut(BaseModel):
     role: Literal["admin", "dealer", "user"]
     dealer_name: str | None = None
     dealer_logo_url: str | None = None
+    dealer_address: str | None = None
     listing_count: int = 0
     created_at: datetime
     # Süper yönetici satırında rol seçici kilitli gösterilir.

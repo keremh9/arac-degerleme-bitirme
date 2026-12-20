@@ -223,7 +223,10 @@ def catalog(
     """
     service = _catalog_or_503()
 
-    if seviye in ("model", "yil", "paket") and not marka:
+    # `paket` seviyesinde `yil` de opsiyoneldir: ilan filtresindeki bağımlı
+    # Marka → Model → Paket seçimi yıl sormadan paket listesini ister. Yıl
+    # verilmezse o marka-modelin **tüm yıllardaki** paketleri birleştirilir.
+    if seviye in ("model", "yil") and not marka:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"'{seviye}' seviyesi için 'marka' parametresi zorunludur.",
@@ -233,12 +236,6 @@ def catalog(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"'{seviye}' seviyesi için 'model' parametresi zorunludur.",
         )
-    if seviye == "paket" and yil is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="'paket' seviyesi için 'yil' parametresi zorunludur.",
-        )
-
     secim: dict[str, Any] = {}
     if marka:
         secim["marka"] = marka
@@ -253,6 +250,8 @@ def catalog(
         secenekler = service.models(str(marka))
     elif seviye == "yil":
         secenekler = service.years(str(marka), str(model))
+    elif yil is None:
+        secenekler = service.all_packages(str(marka), str(model))
     else:
         secenekler = service.packages(str(marka), str(model), int(yil or 0))
 

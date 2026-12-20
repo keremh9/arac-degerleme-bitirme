@@ -3,8 +3,13 @@
 // İki giriş noktası vardır ve ikisi de **aynı** sayfayı açar:
 //
 //   1. Üst çubuktaki "İlan Ver" — araç sıfırdan seçilir (katalog).
-//   2. Değerleme raporundaki "Bu Aracı İlan Olarak Yayınla" — araç künyesi ve
-//      modelin tahmini otomatik yüklenir.
+//   2. Değerleme raporundaki "Bu Bilgilerle İlan Ver" — araç künyesi ve
+//      modelin net tahmini fiyatı otomatik yüklenir (istenen fiyat alanına
+//      yazılır; satıcı değiştirebilir).
+//
+// Düzenleme modu (`edit`) aynı sayfayı mevcut ilanla açar: seçici ilanın
+// künyesiyle kilitli gelir, fiyat / başlık / açıklama / şehir / fotoğraflar
+// güncellenebilir.
 //
 // Giriş yapılmamışsa sayfa içerik göstermez; üst bileşen (`App.tsx`) üyelik
 // penceresini açar. Bu bileşen yalnızca oturum açıkken render edilir.
@@ -60,6 +65,13 @@ export interface CreateListingPageProps {
     asking_price: number
     city: string | null
     photo_urls: string[]
+    /** Mevcut aracın katalog alanları: form seçiciyi bu künyeyle açar. */
+    brand: string
+    model: string
+    model_year: number
+    equipment: string | null
+    km: number
+    damage_record: number
   } | null
   /** Başarılı yayından/düzenlemeden sonra vitrine götürür. */
   onPublished: () => void
@@ -78,29 +90,56 @@ const NO_ESTIMATE: Estimate = { loading: false, error: null, data: null }
 export function CreateListingPage({ prefill, edit, onPublished, onCancel }: CreateListingPageProps) {
   const editing = Boolean(edit)
   // --- Araç ---------------------------------------------------------------
-  const [vehicle, setVehicle] = useState<PickedVehicle>(() =>
-    prefill
-      ? {
-          marka: prefill.marka,
-          model: prefill.model,
-          yil: prefill.yil,
-          paket: prefill.paket,
-          teknik: prefill.teknik,
-          vites: prefill.vites,
-          km: prefill.km,
-          agirHasar: prefill.agirHasar,
-        }
-      : EMPTY_VEHICLE,
-  )
+  // Üç giriş: (1) rapor aktarımı (`prefill`), (2) düzenleme (mevcut ilanın
+  // künyesi — seçici kilitli açılır), (3) sıfırdan ilan.
+  const [vehicle, setVehicle] = useState<PickedVehicle>(() => {
+    if (edit) {
+      return {
+        marka: edit.brand,
+        model: edit.model,
+        yil: Math.round(edit.model_year),
+        paket: edit.equipment ?? '',
+        teknik: null,
+        vites: '',
+        km: edit.km,
+        agirHasar: edit.damage_record > 0,
+      }
+    }
+    if (prefill) {
+      return {
+        marka: prefill.marka,
+        model: prefill.model,
+        yil: prefill.yil,
+        paket: prefill.paket,
+        teknik: prefill.teknik,
+        vites: prefill.vites,
+        km: prefill.km,
+        agirHasar: prefill.agirHasar,
+      }
+    }
+    return EMPTY_VEHICLE
+  })
   const [pickerReady, setPickerReady] = useState(Boolean(prefill?.teknik))
 
   // --- İlan bilgileri -----------------------------------------------------
   const [title, setTitle] = useState(edit?.title ?? '')
   const [description, setDescription] = useState(edit?.description ?? '')
-  const [priceText, setPriceText] = useState(
-    edit ? formatPriceInput(String(Math.round(edit.asking_price))) : '',
-  )
-  const [city, setCity] = useState(edit?.city ?? '')
+  // Fiyat: düzenlemede kayıtlı fiyat, rapor aktarımında modelin net tahmini,
+  // sıfırdan ilanda boş başlar. Satıcı her durumda değiştirebilir.
+  const [priceText, setPriceText] = useState(() => {
+    if (edit) return formatPriceInput(String(Math.round(edit.asking_price)))
+    if (prefill?.tahminiFiyat) {
+      return formatPriceInput(String(Math.round(prefill.tahminiFiyat)))
+    }
+    return ''
+  })
+  // Şehir: düzenlemede ilanın kayıtlı şehri, rapor aktarımında değerlemede
+  // seçilen il (toklama: listede yoksa boş gelir), sıfırdan ilanda boş.
+  const [city, setCity] = useState(() => {
+    if (edit) return edit.city ?? ''
+    if (prefill?.sehir && CITIES.includes(prefill.sehir)) return prefill.sehir
+    return ''
+  })
 
   // --- Fotoğraflar --------------------------------------------------------
   // Düzenlemede mevcut fotoğraflar hazır gelir (file: null → yeniden
@@ -252,6 +291,7 @@ export function CreateListingPage({ prefill, edit, onPublished, onCancel }: Crea
           asking_price: askPrice,
           title: title.trim() || suggestedTitle || null,
           description: description.trim() || null,
+          city: city || null,
           photo_urls: ordered,
         })
       } else {
@@ -334,9 +374,11 @@ export function CreateListingPage({ prefill, edit, onPublished, onCancel }: Crea
                   Araç Bilgileri
                 </h2>
                 <p className="card-note">
-                  {prefill
-                    ? 'Değerleme raporundan aktarıldı; gerekirse değiştirebilirsiniz.'
-                    : 'Marka, model, yıl ve paketi katalogdan seçin.'}
+                  {editing
+                    ? 'Araç künyesi düzenlemede değiştirilemez: marka, model, yıl, paket, kilometre ve hasar kaydı ilanla birlikte sabittir.'
+                    : prefill
+                      ? 'Değerleme raporundan aktarıldı; gerekirse değiştirebilirsiniz.'
+                      : 'Marka, model, yıl ve paketi katalogdan seçin.'}
                 </p>
               </div>
             </div>
@@ -345,7 +387,7 @@ export function CreateListingPage({ prefill, edit, onPublished, onCancel }: Crea
                 value={vehicle}
                 onChange={setVehicle}
                 onReady={setPickerReady}
-                disabled={publishing}
+                disabled={publishing || editing}
               />
             </div>
           </section>
@@ -424,7 +466,11 @@ export function CreateListingPage({ prefill, edit, onPublished, onCancel }: Crea
                   />
                   <span className="field-help" id="ilan-fiyat-yardim">
                     {prediction
-                      ? `Modelin adil piyasa değeri: ${formatPrice(prediction.prediction)}`
+                      ? `Modelin adil piyasa değeri: ${formatPrice(prediction.prediction)}${
+                          !editing && prefill?.tahminiFiyat
+                            ? ' · Değerleme sonucundan aktarıldı, değiştirebilirsiniz.'
+                            : ''
+                        }`
                       : 'Yalnızca rakam yazabilirsiniz; binlik ayırıcı otomatik eklenir.'}
                   </span>
                 </div>

@@ -36,6 +36,8 @@ export interface ListingDetailPageProps {
   onEdit?: (listingId: number) => void
   /** Sahip/admin: ilanı sil ve vitrine dön. */
   onDeleted?: (listingId: number) => void
+  /** Onaylı galeri adına tıklanınca: vitrin yalnızca o galeriye süzülür. */
+  onBrowseDealer?: (dealerName: string) => void
 }
 
 /**
@@ -63,6 +65,18 @@ function PhoneIcon() {
   )
 }
 
+/** Konum iğnesi ikonu — galeri adresinin solunda, 14px. */
+function AddressIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M12 2.5c-4 0-7.2 3.1-7.2 7 0 5.2 7.2 12 7.2 12s7.2-6.8 7.2-12c0-3.9-3.2-7-7.2-7Zm0 9.6a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
 export function ListingDetailPage({
   listingId,
   userId,
@@ -71,6 +85,7 @@ export function ListingDetailPage({
   onRequireAuth,
   onEdit,
   onDeleted,
+  onBrowseDealer,
 }: ListingDetailPageProps) {
   const [detail, setDetail] = useState<ListingDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -338,12 +353,36 @@ export function ListingDetailPage({
             <aside className="detail-side">
               <section className="card detail-buy-card">
                 <div className="detail-price-block">
-                  <span className="detail-price num">{formatPrice(detail.asking_price)}</span>
+                  <div className="detail-price-main">
+                    <span className="detail-price-label">Satıcının İstediği Fiyat</span>
+                    <span className="detail-price num">{formatPrice(detail.asking_price)}</span>
+                  </div>
                   {status ? (
                     <span className="listing-status" data-price-status={status.tone}>
                       {status.label}
                     </span>
                   ) : null}
+                </div>
+
+                {/* Sistemin tahmini değeri satıcının fiyatının hemen yanında:
+                    fark tutarı ve yüzdesi tek bakışta görünür. */}
+                <div
+                  className="detail-price-compare"
+                  data-tone={status?.tone ?? 'fair'}
+                  role="group"
+                  aria-label="Sistem tahmini ile karşılaştırma"
+                >
+                  <span className="detail-price-compare-label">Sistem Tahmini Değer</span>
+                  <strong className="num">{formatPrice(detail.predicted_price)}</strong>
+                  <span className="detail-price-compare-diff num">
+                    {formatSignedPrice(detail.asking_price - detail.predicted_price)} (
+                    {formatPercent(Math.abs(detail.diff_pct))}){' '}
+                    {detail.diff_pct < 0
+                      ? 'piyasa tahmininin altında'
+                      : detail.diff_pct > 0
+                        ? 'piyasa tahmininin üzerinde'
+                        : 'piyasa tahmininde'}
+                  </span>
                 </div>
 
                 <dl className="detail-facts">
@@ -389,6 +428,8 @@ export function ListingDetailPage({
                 <div className="seller-row">
                   {/* Onaylı galeride galeri logosu + adı, bireyselde maskelenmiş
                       ad + baş harf avatarı (bkz. SellerIdentity). */}
+                  {/* Galeri adı tıklanabilir: o galerinin tüm ilanları vitrinde
+                      süzülür (`GET /listings?dealer=<ad>`). */}
                   <SellerIdentity
                     displayName={detail.owner_display_name}
                     role={detail.seller_role}
@@ -396,12 +437,36 @@ export function ListingDetailPage({
                     dealerLogoUrl={detail.dealer_logo_url}
                     size="md"
                     showBadge={false}
+                    onDealerClick={
+                      detail.seller_role === 'dealer' && detail.dealer_name && onBrowseDealer
+                        ? () => {
+                            if (detail.dealer_name) onBrowseDealer(detail.dealer_name)
+                          }
+                        : undefined
+                    }
                   />
+                  {detail.seller_role === 'dealer' && detail.dealer_name && onBrowseDealer ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm seller-listings-link"
+                      onClick={() => {
+                        if (detail.dealer_name) onBrowseDealer(detail.dealer_name)
+                      }}
+                    >
+                      Tüm ilanlarını gör
+                    </button>
+                  ) : null}
                 </div>
                 <div className="seller-badge-line">
                   {detail.seller_role === 'dealer' ? (
                     <>
                       <span className="seller-note">Onaylı galeri hesabı</span>
+                      {detail.dealer_address ? (
+                        <span className="seller-address">
+                          <AddressIcon />
+                          <span>{detail.dealer_address}</span>
+                        </span>
+                      ) : null}
                     </>
                   ) : detail.seller_role === 'admin' ? (
                     <span className="seller-note">Platform yöneticisi</span>

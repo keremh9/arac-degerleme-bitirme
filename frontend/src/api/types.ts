@@ -262,6 +262,8 @@ export interface User {
   dealer_name: string | null
   /** `/uploads/logos/...` yolu; yüklenmemişse null. */
   dealer_logo_url: string | null
+  /** Opsiyonel galeri adresi (yalnızca galeri hesabında anlamlı). */
+  dealer_address: string | null
   /**
    * Kurucu süper yönetici mi? Arayüzde rol seçici kilitli gösterilir;
    * hiçbir istek bu hesabın rolünü düşüremez.
@@ -285,6 +287,8 @@ export interface ProfileUpdateBody {
   allow_phone_contact?: boolean
   /** Yalnızca `dealer`/`admin` rolünde kabul edilir (aksi hâlde 403). */
   dealer_name?: string | null
+  /** Opsiyonel galeri adresi (`dealer`/`admin`); null/boş adresi siler. */
+  dealer_address?: string | null
 }
 
 export interface TokenResponse {
@@ -360,6 +364,8 @@ export interface ListingWithMeta extends Listing {
   dealer_name: string | null
   /** Galeri logosu (`/uploads/logos/...`); yoksa baş harf avatarı çizilir. */
   dealer_logo_url: string | null
+  /** Opsiyonel galeri adresi (galeri hesabı doldurduysa). */
+  dealer_address?: string | null
 }
 
 export interface ListingComparison {
@@ -400,12 +406,48 @@ export interface ListingUpdateBody {
   model_year?: number
   damage_record?: number
   damage_unspecified?: number
+  city?: string | null
   is_active?: boolean
 }
 
 export interface SavedListing {
   listing: Listing
   created_at: string
+}
+
+// ---------------------------------------------------------------------------
+// Vitrin filtreleri (GET /listings sorgu parametreleri)
+// ---------------------------------------------------------------------------
+/** Sıralama seçenekleri: En Yeni, Fiyat Artan, Fiyat Azalan, Km En Düşük. */
+export type ListingSort = 'newest' | 'price_asc' | 'price_desc' | 'km_asc'
+
+/** Ağır hasar filtresi: tümü (null), kaydı yok ('clear'), kayıtlı ('recorded'). */
+export type DamageFilter = 'clear' | 'recorded' | null
+
+/**
+ * İlan filtre çubuğunun sorgu parametreleri.
+ *
+ * Marka → Model → Paket katalogdaki adlarla birebir aynıdır; sunucu
+ * `brand`, `model`, `package` parametrelerini bu adlarla eşleştirir.
+ */
+export interface ListingQuery {
+  brand?: string
+  model?: string
+  package?: string
+  dealer?: string
+  min_price?: number
+  max_price?: number
+  min_year?: number
+  max_year?: number
+  min_km?: number
+  max_km?: number
+  damage?: 'clear' | 'recorded'
+  only_dealers?: boolean
+  owner_me?: boolean
+  deals_only?: boolean
+  sort?: ListingSort
+  limit?: number
+  offset?: number
 }
 
 // ---------------------------------------------------------------------------
@@ -421,6 +463,8 @@ export interface DealerApplication {
   /** Yönetim listesinde başvuranı tanıtmak için. */
   user_full_name: string | null
   user_email: string | null
+  /** Başvuranın hesabında yüklü galeri logosu (varsa). */
+  user_dealer_logo_url?: string | null
 }
 
 export interface DealerApplicationBody {
@@ -435,6 +479,7 @@ export interface AdminUser {
   role: Role
   dealer_name: string | null
   dealer_logo_url: string | null
+  dealer_address?: string | null
   listing_count: number
   created_at: string
   is_super_admin: boolean

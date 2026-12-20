@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ApiError, adminApi } from '../api/client'
 import type { AdminUser, DealerApplication, Role } from '../api/types'
+import { Lightbox } from './Lightbox'
 import { AdminBadge, DealerBadge } from './SellerIdentity'
 import { EmptyState, ErrorState, SkeletonRows } from './ui'
 
@@ -98,6 +99,8 @@ export function AdminPage({ onChanged }: AdminPageProps) {
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  // Açık olan görsel önizlemesi: gösterilecek tek görsel + başlık/alt yazı.
+  const [preview, setPreview] = useState<{ url: string; caption: string } | null>(null)
 
   // --- Yükleme ------------------------------------------------------------
   const load = useCallback((signal?: AbortSignal) => {
@@ -366,7 +369,22 @@ export function AdminPage({ onChanged }: AdminPageProps) {
                       <tr key={user.id} data-busy={busy ? 'true' : undefined}>
                         <td data-label="Üye">
                           <span className="admin-member">
-                            <DealerLogo user={user} />
+                            <DealerLogo
+                              role={user.role}
+                              name={
+                                user.role === 'dealer' && user.dealer_name
+                                  ? user.dealer_name
+                                  : (user.full_name ?? user.email)
+                              }
+                              logoUrl={user.dealer_logo_url}
+                              size="sm"
+                              onPreview={(url) =>
+                                setPreview({
+                                  url,
+                                  caption: `${user.dealer_name ?? user.full_name ?? user.email} — galeri logosu`,
+                                })
+                              }
+                            />
                             <span className="admin-member-text">
                               <span className="admin-member-name" title={name}>
                                 {name}
@@ -459,6 +477,15 @@ export function AdminPage({ onChanged }: AdminPageProps) {
               const date = formatDate(application.created_at)
               return (
                 <article className="card admin-app-card" key={application.id}>
+                  <DealerLogo
+                    role="dealer"
+                    name={application.dealer_name}
+                    logoUrl={application.user_dealer_logo_url ?? null}
+                    size="lg"
+                    onPreview={(url) =>
+                      setPreview({ url, caption: `${application.dealer_name} — galeri logosu` })
+                    }
+                  />
                   <div className="admin-app-main">
                     <h2 className="admin-app-title">{application.dealer_name}</h2>
                     <p className="admin-app-meta">
@@ -513,6 +540,16 @@ export function AdminPage({ onChanged }: AdminPageProps) {
           )}
         </section>
       )}
+
+      {preview ? (
+        <Lightbox
+          photos={[preview.url]}
+          index={0}
+          onIndexChange={() => undefined}
+          onClose={() => setPreview(null)}
+          caption={preview.caption}
+        />
+      ) : null}
     </div>
   )
 }
@@ -524,20 +561,99 @@ function UserBadge({ role }: { role: Role }) {
   return <span className="admin-badge-plain">{ROLE_LABEL.user}</span>
 }
 
-/** Galeri satırlarında logo; diğer rollerde baş harf avatarı. */
-function DealerLogo({ user }: { user: AdminUser }) {
-  const isDealer = user.role === 'dealer'
-  const name = isDealer && user.dealer_name ? user.dealer_name : (user.full_name ?? user.email)
-  const initial = (name || '?').slice(0, 1).toUpperCase()
+/**
+ * Yönetim panelindeki galeri logosu kutusu.
+ *
+ * * Logo varsa görsel `object-fit: contain` ile kırpılmadan sığdırılır;
+ *   yüklenemezse (dosya silinmiş, bozuk görsel) baş harf avatarına düşülür.
+ * * Görsele tıklamak büyük hâlini açan lightbox'ı tetikler.
+ * * Görsel yoksa temiz bir yer tutucu: kurulum ikonu + "Logo yok" (büyük
+ *   kutuda) veya baş harf (satır içi küçük kutuda).
+ */
+function DealerLogo({
+  role,
+  name,
+  logoUrl,
+  size,
+  onPreview,
+}: {
+  role: Role
+  name: string
+  logoUrl: string | null
+  size: 'sm' | 'lg'
+  onPreview: (url: string) => void
+}) {
+  const [failed, setFailed] = useState(false)
+  // Adres değişince (yeni logo yüklendi) hata durumu sıfırlanır.
+  useEffect(() => {
+    setFailed(false)
+  }, [logoUrl])
+
+  const initial = (name || '?').trim().slice(0, 1).toUpperCase()
+  const showImage = Boolean(logoUrl) && !failed
+  const label = `${name || 'Galeri'} — galeri logosu`
+
+  if (showImage && logoUrl) {
+    return (
+      <button
+        type="button"
+        className="admin-avatar admin-avatar-button"
+        data-role={role}
+        data-size={size}
+        aria-label={`${label} — büyüt`}
+        title="Büyütmek için tıklayın"
+        onClick={() => onPreview(logoUrl)}
+      >
+        <img src={logoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+      </button>
+    )
+  }
+
+  if (size === 'lg') {
+    return (
+      <span className="admin-avatar admin-avatar-placeholder" data-role={role} data-size={size} aria-hidden="true">
+        <GalleryIcon />
+        <span className="admin-avatar-note">{failed ? 'Görsel yüklenemedi' : 'Logo yok'}</span>
+      </span>
+    )
+  }
 
   return (
-    <span className="admin-avatar" data-role={user.role} aria-hidden="true">
-      {isDealer && user.dealer_logo_url ? (
-        <img src={user.dealer_logo_url} alt="" loading="lazy" />
-      ) : (
-        initial
-      )}
+    <span className="admin-avatar" data-role={role} aria-hidden="true">
+      {initial}
     </span>
+  )
+}
+
+function GalleryIcon() {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="3.2"
+        y="5"
+        width="17.6"
+        height="14"
+        rx="2.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+      <circle cx="8.4" cy="9.8" r="1.5" fill="currentColor" />
+      <path
+        d="m4.4 17 4.6-4.4 3.4 3.1 2.8-2.4 4.4 3.9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 

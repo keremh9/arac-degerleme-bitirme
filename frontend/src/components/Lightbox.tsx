@@ -9,7 +9,7 @@
 // Odak tuzağı ve gövde kaydırma kilidi `Modal` bileşenindeki mantığın aynısı
 // ama tam ekran olduğu için ayrı yazılmıştır. Tek fotoğraf varsa oklar gizlenir.
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export interface LightboxProps {
   photos: string[]
@@ -76,6 +76,13 @@ export function Lightbox({ photos, index, onIndexChange, onClose, caption }: Lig
 
   const current = photos[index] ?? photos[0]
 
+  // Adres açılamazsa (silinmiş dosya, bozuk görsel) kırık görsel simgesi
+  // yerine sade metin gösterilir. Fotoğraf değişince durum sıfırlanır.
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    setBroken(false)
+  }, [current])
+
   return (
     <div
       className="lightbox"
@@ -90,9 +97,17 @@ export function Lightbox({ photos, index, onIndexChange, onClose, caption }: Lig
       }}
     >
       <div className="lightbox-bar">
-        <span className="lightbox-count num" aria-live="polite">
-          {index + 1} / {count}
-        </span>
+        {count > 1 ? (
+          <span className="lightbox-count num" aria-live="polite">
+            {index + 1} / {count}
+          </span>
+        ) : caption ? (
+          <span className="lightbox-count">{caption}</span>
+        ) : (
+          <span className="lightbox-count num" aria-live="polite">
+            {index + 1} / {count}
+          </span>
+        )}
         <button
           type="button"
           className="lightbox-close"
@@ -126,8 +141,15 @@ export function Lightbox({ photos, index, onIndexChange, onClose, caption }: Lig
           </button>
         ) : null}
 
-        {current ? (
-          <img className="lightbox-image" src={current} alt={caption ?? 'İlan fotoğrafı'} />
+        {current && !broken ? (
+          <img
+            className="lightbox-image"
+            src={current}
+            alt={caption ?? 'İlan fotoğrafı'}
+            onError={() => setBroken(true)}
+          />
+        ) : current ? (
+          <span className="lightbox-empty">Görsel yüklenemedi.</span>
         ) : (
           <span className="lightbox-empty">Fotoğraf yok</span>
         )}

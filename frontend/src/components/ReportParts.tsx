@@ -35,12 +35,14 @@ export function ReportStrip({
   selection,
   km,
   hasDamage,
+  city,
   onEdit,
   onCreateListing,
 }: {
   selection: VehicleSelection
   km: number
   hasDamage: boolean
+  city: string
   onEdit: () => void
   onCreateListing: () => void
 }) {
@@ -48,6 +50,9 @@ export function ReportStrip({
     <div className="report-strip">
       <div className="report-strip-title">
         <span className="eyebrow">Değerleme raporu</span>
+        {/* Not: "Bu Bilgilerle İlan Ver" düğmesi araç künyesini **ve** net
+            tahmini fiyatı ilan formuna taşır (bkz. ReportPage →
+            onCreateListing(prediction)). */}
         <h1>
           {selection.marka} {selection.model} {formatYear(selection.yil)}
         </h1>
@@ -75,6 +80,7 @@ export function ReportStrip({
             </>
           ) : null}
           <span className="tag num">{formatKm(km)}</span>
+          {city ? <span className="tag">{city}</span> : null}
           <span className="tag">{hasDamage ? 'Ağır hasar kaydı var' : 'Ağır hasar kaydı yok'}</span>
           {selection.dusukVeri ? (
             <span className="tag tag-warn" title="Veri setinde yeterli kayıt yok">
@@ -89,7 +95,7 @@ export function ReportStrip({
           Bilgileri Düzenle
         </button>
         <button type="button" className="btn btn-primary" onClick={onCreateListing}>
-          Bu Aracı İlan Olarak Yayınla
+          Bu Bilgilerle İlan Ver
         </button>
       </div>
     </div>

@@ -20,6 +20,7 @@ import type {
   Listing,
   ListingCreateBody,
   ListingDetail,
+  ListingQuery,
   ListingUpdateBody,
   ListingWithMeta,
   LoginBody,
@@ -255,16 +256,11 @@ export const authApi = {
 // --- İlanlar ---------------------------------------------------------------
 export const listingsApi = {
   /** Ziyaretçiye açık vitrin; giriş yapmışsa "kaydedildi mi" bilgisi de gelir. */
-  list: (
-    params: {
-      owner_me?: boolean
-      only_dealers?: boolean
-      deals_only?: boolean
-      limit?: number
-      offset?: number
-    } = {},
-    signal?: AbortSignal,
-  ) => request<ListingWithMeta[]>(`/listings${query(params)}`, { signal }),
+  list: (params: ListingQuery = {}, signal?: AbortSignal) =>
+    request<ListingWithMeta[]>(
+      `/listings${query(params as Record<string, string | number | boolean | undefined | null>)}`,
+      { signal },
+    ),
 
   detail: (id: number, signal?: AbortSignal) =>
     request<ListingDetail>(`/listings/${id}`, { signal }),

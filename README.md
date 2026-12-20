@@ -245,7 +245,9 @@ arac-degerleme-bitirme/
 │   ├── test_phase23.py                  SHAP açıklaması ve konformal aralık
 │   ├── test_phase3_api.py               API uç noktaları, kimlik doğrulama, ilan CRUD
 │   ├── test_phase2_membership.py        Üyelik, fotoğraf yükleme, çok fotoğraflı ilan
-│   └── test_phase25_privacy.py          Satıcı maskelemesi, telefon izni, PATCH /auth/me
+│   ├── test_phase25_privacy.py          Satıcı maskelemesi, telefon izni, PATCH /auth/me
+│   ├── test_phase4_roles.py             Rol tabanlı yetkilendirme, galeri başvuruları, limitler
+│   └── test_phase52_filters.py          İlan filtreleri/sıralama, galeri adresi
 │
 ├── baslat.bat                   Windows tek tıkla başlatma
 ├── requirements.txt             Python bağımlılıkları
@@ -329,8 +331,8 @@ LightGBM üretim modeli olarak korundu.
 | `POST` | `/auth/login` | Giriş; JWT döner | — |
 | `POST` | `/auth/google` | Google ID token ile giriş / üye ol | — |
 | `GET` | `/auth/me` | Oturum sahibinin bilgileri | JWT |
-| `PATCH` | `/auth/me` | Ad soyad, telefon ve iletişim izni güncelleme | JWT |
-| `GET` | `/listings` | İlan listesi (`?mine=true` → kendi ilanları) | Herkese açık |
+| `PATCH` | `/auth/me` | Ad soyad, telefon, iletişim izni ve (galeri/yönetici için) galeri adresi güncelleme | JWT |
+| `GET` | `/listings` | İlan listesi (`?mine=true` → kendi ilanları; ayrıca `brand`, `model`, `package`, `dealer`, `min_price`, `max_price`, `min_year`, `max_year`, `min_km`, `max_km`, `damage=clear\|recorded`, `only_dealers=true`, `sort=newest\|price_asc\|price_desc\|km_asc`) | Herkese açık |
 | `GET` | `/listings/{id}` | İlan detayı, galeri ve 2026 gider özeti | Herkese açık |
 | `POST` | `/listings/upload-photos` | Fotoğraf yükleme (1–5 dosya) | JWT |
 | `POST` | `/listings` | İlan oluşturma | JWT |
@@ -467,7 +469,7 @@ Console'da **Yetkili JavaScript kaynakları** listesine `http://localhost:5173` 
 ## Testler ve Doğrulama
 
 ```bash
-python -m pytest tests/ -q      # 135 test
+python -m pytest tests/ -q      # 194 test
 cd frontend && npx tsc -b --noEmit && npm run build
 ```
 
@@ -478,6 +480,8 @@ cd frontend && npx tsc -b --noEmit && npm run build
 | `test_phase3_api.py` (52) | Tüm API uç noktaları, kimlik doğrulama, ilan CRUD ve yetki sınırları |
 | `test_phase2_membership.py` (18) | Üyelik akışı, fotoğraf doğrulama (boyut/tür/adet), çok fotoğraflı ilan |
 | `test_phase25_privacy.py` (19) | Satıcı maskelemesi (e-posta/tam soyad sızıntısı yok), telefon normalizasyonu ve izin davranışı |
+| `test_phase4_roles.py` (34) | Rol tabanlı yetkilendirme, ilan limitleri, galeri logosu/başvurusu, yönetici uç noktaları |
+| `test_phase52_filters.py` (25) | İlan listesi filtreleri ve sıralama, katalog paket birleştirme, galeri adresi izinleri |
 
 Tarayıcı doğrulaması Playwright ile yapılmıştır: 1440 px ve 390 px genişliklerde, aydınlık ve
 gece modunda konsol hatası yok, yatay taşma yok, WCAG kontrast eşiğinin altında metin yok.
@@ -502,6 +506,9 @@ gece modunda konsol hatası yok, yatay taşma yok, WCAG kontrast eşiğinin alt�
 | **Faz 2.7** | Kurumsal gri zemin, `simple-icons` marka vitrini, yeşil–lacivert fiyat baremi |
 | **Faz 2.8** | Sade ana sayfa bandı, geçirgen gece modu altyapısı (`data-theme` + `ThemeProvider`) |
 | **Faz 2.9** | Kaydırmalı Ay/Güneş tema anahtarı, `logo-dark.png`, mobil üst çubuk taşması düzeltmesi |
+| **Faz 4 (rol)** | Rol tabanlı yetkilendirme (`admin` / `dealer` / `user`), galeri başvuruları, galeri logosu, ilan limitleri, 4 sütunlu kompakt vitrin |
+| **Faz 4.3** | Üye & Galeri Yönetimi tam sayfası (`#/yonetim`) |
+| **Faz 5.2** | İlanlar sayfası sol filtre sütunu (Marka → Model → Paket, fiyat/yıl/km, hasar, galeri), sonuç sayacı ve sıralama, mobil filtre paneli; "Bu Bilgilerle İlan Ver" köprüsü; detayda sistem tahmini karşılaştırması, galeri adresi ve galeriye tıklayınca yalnızca o galerinin ilanları |
 
 Sıradaki aşama: **Faz 6** — Docker ile paketleme, dağıtım ve tez dokümantasyonu.
 
