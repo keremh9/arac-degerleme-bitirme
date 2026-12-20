@@ -5437,3 +5437,35 @@
   outline-offset: var(--focus-offset);
   border-radius: 2px;
 }
+
+/* ===========================================================================
+   Açılış animasyonu (IntroSplash)
+   ===========================================================================
+   Koyu lacivert perde tüm ekranı kaplar; logo ekranın ortasında başlar ve
+   framer-motion ile Navbar'daki yerine süzülür. Animasyon sürerken Navbar'daki
+   logo `[data-intro]` işaretiyle gizlenir; splash sökülünce işaret kalkar ve
+   süzülen logonun son karesiyle kesintisiz devreder. */
+.intro-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+
+.intro-curtain {
+  position: absolute;
+  inset: 0;
+  background: #0b1220;
+}
+
+.intro-logo {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+:root[data-intro] .brand img[data-intro-logo] {
+  visibility: hidden;
+}

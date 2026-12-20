@@ -19,7 +19,15 @@ import { useTheme } from '../state/theme'
 export function Logo({ alt = 'Araç Değer' }: { alt?: string }) {
   const { theme } = useTheme()
 
-  return <img src={theme === 'dark' ? logoDarkUrl : logoUrl} alt={alt} />
+  return (
+    <img
+      src={theme === 'dark' ? logoDarkUrl : logoUrl}
+      alt={alt}
+      // Açılış animasyonu süzülürken hedef ölçü bu görselden okunur ve
+      // animasyon süresince `[data-intro]` kuralıyla gizlenir (bkz. IntroSplash).
+      data-intro-logo=""
+    />
+  )
 }
 
 // ---------------------------------------------------------------------------

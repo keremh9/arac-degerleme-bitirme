@@ -32,6 +32,7 @@ import { CreateListingPage } from './components/CreateListingPage'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { HomePage } from './components/HomePage'
+import { IntroGate } from './components/IntroSplash'
 import { KmDamagePage } from './components/KmDamagePage'
 import { ListingDetailPage } from './components/ListingDetailPage'
 import { ListingsPage } from './components/ListingsPage'
@@ -705,6 +706,9 @@ export function App() {
   ])
 
   return (
+    // IntroGate: açılış animasyonu (oturum başına 1 kez) sayfanın üzerinde
+    // oynar; sayfa ve Navbar arkada hazır bekler, logo Navbar'daki yerine süzülür.
+    <IntroGate>
     <div className="page">
       <Header
         step={flow.step}
@@ -746,5 +750,6 @@ export function App() {
         <ProfileModal onClose={() => setProfileOpen(false)} />
       ) : null}
     </div>
+    </IntroGate>
   )
 }
