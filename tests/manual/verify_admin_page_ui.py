@@ -66,7 +66,14 @@ def seed_application(dealer_name: str) -> str:
     )
     _api(
         "/users/me/dealer-application",
-        {"dealer_name": dealer_name, "tax_or_note": "VKN 1234567890 · UI doğrulama"},
+        {
+            "dealer_name": dealer_name,
+            "yetki_belgesi_no": "3400123",
+            "vergi_dairesi": "Beşiktaş",
+            "vergi_no": "1234567890",
+            "adres": "Atatürk Cad. No: 42, Şişli / İstanbul",
+            "aciklama": "UI doğrulama başvurusu",
+        },
         registered["access_token"],
     )
     return email
@@ -323,6 +330,20 @@ def main() -> int:
                         first.get_by_role("button", name="Onayla").count() == 1
                         and first.get_by_role("button", name="Reddet").count() == 1,
                         f"{tag}: Onayla ve Reddet düğmeleri var",
+                    )
+                    details = first.locator(".admin-app-details")
+                    detail_text = details.inner_text() if details.count() == 1 else ""
+                    check(
+                        details.count() == 1
+                        and all(
+                            label in detail_text
+                            for label in ("Yetki Belgesi No", "Vergi Dairesi", "VKN / TCKN", "İşyeri Adresi")
+                        )
+                        and "3400123" in detail_text
+                        and "1234567890" in detail_text
+                        and "Beşiktaş" in detail_text
+                        and "Atatürk Cad." in detail_text,
+                        f"{tag}: başvuru kartında yetki belgesi / vergi dairesi / VKN / adres grid'i dolu",
                     )
 
                 check(not errors, f"{tag}: konsol hatası yok {errors[:3]}")

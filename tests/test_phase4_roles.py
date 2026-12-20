@@ -457,6 +457,11 @@ def test_only_dealers_filter(client, dealer):
 # Galeri logosu
 # ---------------------------------------------------------------------------
 def test_member_cannot_upload_dealer_logo(client, member):
+    """Bireysel üye galeri logosunu doğrudan yükleyemez (yalnızca galeri/admin).
+
+    Başvuru formundaki logo ise ``/users/me/dealer-application/logo`` üzerinden
+    yüklenebilir (aşağıdaki test).
+    """
     response = client.post(
         "/users/me/dealer-logo",
         files={"file": ("logo.png", _png_bytes(), "image/png")},
@@ -464,6 +469,25 @@ def test_member_cannot_upload_dealer_logo(client, member):
     )
     assert response.status_code == 403
     assert "galeri" in response.json()["detail"].lower()
+
+
+def test_member_can_upload_application_logo(client, member):
+    """Bireysel üye galeri başvurusu için logo yükleyebilir ve kaldırabilir."""
+    response = client.post(
+        "/users/me/dealer-application/logo",
+        files={"file": ("basvuru.png", _png_bytes(), "image/png")},
+        headers=member["headers"],
+    )
+    assert response.status_code == 201, response.text
+    url = response.json()["dealer_logo_url"]
+    assert url.startswith("/uploads/logos/")
+    path = uploads.resolve_logo_path(url)
+    assert path is not None and path.exists()
+
+    removed = client.delete("/users/me/dealer-application/logo", headers=member["headers"])
+    assert removed.status_code == 200
+    assert removed.json()["dealer_logo_url"] is None
+    assert not path.exists()
 
 
 def test_dealer_upload_logo(client, dealer):
@@ -546,24 +570,43 @@ def test_member_cannot_set_dealer_name(client, member):
 # ---------------------------------------------------------------------------
 # Galeri başvurusu
 # ---------------------------------------------------------------------------
+def _application_body(**overrides) -> dict:
+    """Geçerli, kurumsal galeri başvurusu gövdesi (İETTS / VKN / adres)."""
+    body = {
+        "dealer_name": "Yıldız Otomotiv Ltd. Şti.",
+        "yetki_belgesi_no": "3400123",
+        "vergi_dairesi": "Beşiktaş",
+        "vergi_no": "1234567890",
+        "adres": "Atatürk Cad. No: 42, Şişli / İstanbul",
+        "aciklama": "Yetkili galeri başvurusu",
+    }
+    body.update(overrides)
+    return body
+
+
 def test_application_flow_approve(client, admin):
     body = _register(client, "basvuran@example.com", "Başvuran Üye")
     headers = _headers(body["access_token"])
 
     created = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Yıldız Otomotiv", "tax_or_note": "VKN 1234567890"},
+        json=_application_body(),
         headers=headers,
     )
     assert created.status_code == 201, created.text
     application = created.json()
     assert application["status"] == "pending"
-    assert application["dealer_name"] == "Yıldız Otomotiv"
+    assert application["dealer_name"] == "Yıldız Otomotiv Ltd. Şti."
+    assert application["yetki_belgesi_no"] == "3400123"
+    assert application["vergi_dairesi"] == "Beşiktaş"
+    assert application["vergi_no"] == "1234567890"
+    assert application["adres"] == "Atatürk Cad. No: 42, Şişli / İstanbul"
+    assert application["tax_or_note"] == "Yetkili galeri başvurusu"
 
     # Bekleyen başvuru varken ikincisi açılamaz.
     duplicate = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Yıldız Otomotiv 2"},
+        json=_application_body(dealer_name="Yıldız Otomotiv 2"),
         headers=headers,
     )
     assert duplicate.status_code == 409
@@ -587,10 +630,11 @@ def test_application_flow_approve(client, admin):
     assert decided.status_code == 200, decided.text
     assert decided.json()["status"] == "approved"
 
-    # Onay sonrası rol ve galeri adı profile yazılır.
+    # Onay sonrası rol, galeri adı ve (boşsa) işyeri adresi profile yazılır.
     profile = client.get("/auth/me", headers=headers).json()
     assert profile["role"] == "dealer"
-    assert profile["dealer_name"] == "Yıldız Otomotiv"
+    assert profile["dealer_name"] == "Yıldız Otomotiv Ltd. Şti."
+    assert profile["dealer_address"] == "Atatürk Cad. No: 42, Şişli / İstanbul"
 
     # FETCH: yeni rol ile ilan limiti 30'a çıkar (3 değil).
     for index in range(4):
@@ -603,9 +647,10 @@ def test_application_flow_reject_then_reapply(client, admin):
 
     application = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Deneme Galeri"},
+        json=_application_body(dealer_name="Deneme Galeri"),
         headers=headers,
     ).json()
+    assert application["status"] == "pending"
 
     rejected = client.post(
         f"/admin/dealer-applications/{application['id']}/decide",
@@ -619,7 +664,7 @@ def test_application_flow_reject_then_reapply(client, admin):
     assert client.get("/auth/me", headers=headers).json()["role"] == "user"
     again = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Deneme Galeri 2"},
+        json=_application_body(dealer_name="Deneme Galeri 2"),
         headers=headers,
     )
     assert again.status_code == 201
@@ -628,7 +673,7 @@ def test_application_flow_reject_then_reapply(client, admin):
 def test_dealer_cannot_apply(client, dealer):
     response = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Zaten Galeri"},
+        json=_application_body(dealer_name="Zaten Galeri"),
         headers=dealer["headers"],
     )
     assert response.status_code == 409
@@ -637,9 +682,66 @@ def test_dealer_cannot_apply(client, dealer):
 def test_application_requires_auth(client):
     response = client.post(
         "/users/me/dealer-application",
-        json={"dealer_name": "Anonim Galeri"},
+        json=_application_body(dealer_name="Anonim Galeri"),
     )
     assert response.status_code == 401
+
+
+def test_application_rejects_empty_required_fields(client):
+    """Boş veya yalnızca boşluk içeren zorunlu alanlar 422 ile reddedilir."""
+    headers = _new_user(client, "bos.alan@example.com")["headers"]
+    blanks = {"dealer_name": "   ", "yetki_belgesi_no": "  ", "vergi_dairesi": " ",
+              "vergi_no": "", "adres": "     "}
+    for field, value in blanks.items():
+        response = client.post(
+            "/users/me/dealer-application",
+            json=_application_body(**{field: value}),
+            headers=headers,
+        )
+        assert response.status_code == 422, f"{field} boşken 422 beklenir: {response.text}"
+
+    # Eksik alan (gövdede yok) de 422.
+    body = _application_body()
+    for field in ("dealer_name", "yetki_belgesi_no", "vergi_dairesi", "vergi_no", "adres"):
+        partial = {k: v for k, v in body.items() if k != field}
+        response = client.post("/users/me/dealer-application", json=partial, headers=headers)
+        assert response.status_code == 422, f"{field} eksikken 422 beklenir"
+
+    # Kısa değerler.
+    for field, value in {
+        "dealer_name": "AB",
+        "yetki_belgesi_no": "1234",
+        "vergi_dairesi": "AB",
+        "adres": "Kısa adr",
+    }.items():
+        response = client.post(
+            "/users/me/dealer-application",
+            json=_application_body(**{field: value}),
+            headers=headers,
+        )
+        assert response.status_code == 422, f"{field} kısa değerle 422 beklenir"
+
+
+def test_application_rejects_invalid_tax_number(client):
+    """VKN/TCKN yalnızca rakam ve 10 veya 11 hane olmalı."""
+    headers = _new_user(client, "gecersiz.vkn@example.com")["headers"]
+    for bad in ("123456789", "123456789012", "12345678ab", "12345 67890", "abcdefghij"):
+        response = client.post(
+            "/users/me/dealer-application",
+            json=_application_body(vergi_no=bad),
+            headers=headers,
+        )
+        assert response.status_code == 422, f"{bad!r} için 422 beklenir"
+
+    # 11 haneli TCKN ve kısa/opsiyonel açıklama kabul edilir.
+    ok = client.post(
+        "/users/me/dealer-application",
+        json=_application_body(vergi_no="12345678901", aciklama=None),
+        headers=headers,
+    )
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["vergi_no"] == "12345678901"
+    assert ok.json()["tax_or_note"] is None
 
 
 # ---------------------------------------------------------------------------

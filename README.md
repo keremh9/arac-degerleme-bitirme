@@ -74,6 +74,26 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
   yerde (`backend/services/privacy.py`) uygulanır.
 - **Fiyat koçu** — istenen fiyat yazılırken konformal aralıkla karşılaştırılır
   ("Piyasa aralığında", "Tahminin %X altında — Fırsat etiketi alır", "Tahminin %X üzerinde").
+- **Rol tabanlı yetkilendirme** — `user` (3 ilan), `dealer` / Onaylı Galeri (30 ilan, galeri adı,
+  adres ve logo) ve `admin` (sınırsız ilan). Kurucu hesap (`keremhkn7@gmail.com`) süper yönetici
+  kilidiyle korunur; rolü değiştirilemez ve kendini düşüremez.
+- **Kurumsal galeri başvurusu (İETTS / EİDS)** — `#/hesabim` sayfasındaki "Onaylı Galeriye Başvur"
+  formunda **Galeri / Ticari Unvan**, **Yetki Belgesi No (İETTS)**, **Vergi Dairesi**,
+  **VKN / TCKN** (yalnızca rakam, 10 veya 11 hane) ve **İşyeri / Galeri Adresi** zorunludur;
+  Galeri Logosu ve Ek Not opsiyoneldir. Boş/geçersiz alanlar hem tarayıcıda alan altında Türkçe
+  mesajla hem sunucuda **422** ile reddedilir. Onaylandığında rol `dealer` olur, başvurudaki adres
+  profildeki galeri adresi boşsa otomatik kopyalanır.
+- **Başvuru logosu yükleme** — bireysel üye başvuru formundan logo yükleyebilir
+  (`POST /users/me/dealer-application/logo`, anlık önizleme + kaldırma); yönetici başvuru kartında
+  logoyu görür. Doğrudan galeri logo uç noktası (`POST /users/me/dealer-logo`) galeri/yöneticiye
+  özeldir.
+- **İlan filtreleme ve değerleme köprüsü** — `#/ilanlar` sayfasında sol filtre sütunu
+  (Marka → Model → Paket bağımlı seçim, fiyat/yıl/km aralığı, hasar durumu, yalnızca onaylı
+  galeriler), sonuç sayacı, sıralama ve mobil filtre paneli. Değerleme raporundaki
+  "Bu Bilgilerle İlan Ver" ilan formunu araç bilgileri ve tahmini fiyatla doldurur.
+- **Dinamik İl / Şehir (SHAP uyumu)** — değerleme sihirbazında seçilen il/şehir hem `/predict`
+  hem `/explain` isteğine gider; SHAP açıklamasında ve raporda şehir etiketi görünür, ilan
+  formuna önceden dolar.
 
 ### Arayüz
 
@@ -87,6 +107,16 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
   kaydırmalı Ay/Güneş anahtarı (`role="switch"`) ile anında geçiş. Gece modunda koyu lacivert
   "Araç" yazısının okunabilmesi için logonun ayrı bir **`logo-dark.png`** sürümü kullanılır;
   orijinal `logo.png` olduğu gibi korunur.
+- **Apple tarzı açılış animasyonu** — `IntroSplash`: koyu lacivert (`#0B1220`) perde üzerinde tek
+  parça `logo-dark.png` bulanıklıktan netleşir (0–0,9 sn), ~0,7 sn ortada durur, ardından
+  Navbar'daki yerine küçülerek süzülür ve perde saydamlaşır (1,6–2,5 sn). Oturum başına bir kez
+  oynatılır (`sessionStorage` → `introPlayed`); `prefers-reduced-motion` açıksa hiç gösterilmez.
+- **Sayfa yapısı** — `#/vitrin` ana sayfa, `#/secim` adım adım değerleme, `#/ilanlar` galeri,
+  `#/ilan/<id>` detay, `#/hesabim` hesap bilgileri ve galeri başvurusu, `#/yonetim` üye & galeri
+  yönetimi (yalnızca yönetici; yetkisiz erişim ana sayfaya yönlenir).
+- **Katalog önbelleği ve anında açılış** — backend katalog yanıtlarını bellek içi önbellekte tutar
+  (`Cache-Control: public, max-age=3600`, açılışta ısıtma); istemci `sessionStorage` destekli iki
+  katmanlı önbellek kullanır ve ana sayfadaki piyasa bandı ilk karede medyan ölçekle dolu gelir.
 
 ---
 
@@ -343,6 +373,14 @@ LightGBM üretim modeli olarak korundu.
 | `GET` | `/saved-listings` | Kaydedilen ilanlar | JWT |
 | `POST` | `/saved-listings/{id}` | İlanı kaydetme | JWT |
 | `DELETE` | `/saved-listings/{id}` | Kaydı kaldırma | JWT |
+| `POST` | `/users/me/dealer-logo` | Galeri logosu yükle (galeri/yönetici) | JWT |
+| `POST` | `/users/me/dealer-application/logo` | Başvuru logosu yükle (bireysel üye dahil) | JWT |
+| `DELETE` | `/users/me/dealer-application/logo` | Başvuru / galeri logosunu kaldır | JWT |
+| `POST` | `/users/me/dealer-application` | Kurumsal galeri başvurusu: `dealer_name`, `yetki_belgesi_no`, `vergi_dairesi`, `vergi_no`, `adres` (zorunlu), `aciklama` (opsiyonel) | JWT |
+| `GET` | `/users/me/dealer-application` | En son galeri başvurusu | JWT |
+| `GET` | `/admin/users` | Üye listesi + bekleyen başvurular | Admin |
+| `PATCH` | `/admin/users/{id}/role` | Rol atama (kurucu hesap kilitli) | Admin |
+| `POST` | `/admin/dealer-applications/{id}/decide` | Başvuruyu onayla / reddet; onayda rol `dealer`, adres kopyalanır | Admin |
 
 Yetkisiz istekler `401`, başkasının ilanını değiştirme denemeleri `403`, katalogda bulunmayan
 araç `422` döner. İnteraktif dokümantasyon: <http://localhost:8000/docs>.
@@ -355,6 +393,7 @@ araç `422` döner. İnteraktif dokümantasyon: <http://localhost:8000/docs>.
 | `listings` | İlan; model tahmini, güven aralığı ve fırsat göstergeleri **oluşturulduğu anda dondurulur** (snapshot) — model güncellendiğinde geçmiş ilanların etiketi değişmez |
 | `saved_listings` | Kullanıcı ↔ ilan favorisi (bileşik birincil anahtar) |
 | `valuation_history` | Değerleme kayıtları |
+| `dealer_applications` | Galeri başvurusu: galeri adı, yetki belgesi no, vergi dairesi, VKN/TCKN, adres, ek not, durum (`pending` / `approved` / `rejected`) |
 
 Var olan SQLite dosyası açılışta `ALTER TABLE` ile **veri kaybı olmadan** güncellenir
 (`backend/db/database.py` → `_apply_light_migrations`).
@@ -469,7 +508,7 @@ Console'da **Yetkili JavaScript kaynakları** listesine `http://localhost:5173` 
 ## Testler ve Doğrulama
 
 ```bash
-python -m pytest tests/ -q      # 194 test
+python -m pytest tests/ -q      # 197 test
 cd frontend && npx tsc -b --noEmit && npm run build
 ```
 
@@ -480,11 +519,13 @@ cd frontend && npx tsc -b --noEmit && npm run build
 | `test_phase3_api.py` (52) | Tüm API uç noktaları, kimlik doğrulama, ilan CRUD ve yetki sınırları |
 | `test_phase2_membership.py` (18) | Üyelik akışı, fotoğraf doğrulama (boyut/tür/adet), çok fotoğraflı ilan |
 | `test_phase25_privacy.py` (19) | Satıcı maskelemesi (e-posta/tam soyad sızıntısı yok), telefon normalizasyonu ve izin davranışı |
-| `test_phase4_roles.py` (34) | Rol tabanlı yetkilendirme, ilan limitleri, galeri logosu/başvurusu, yönetici uç noktaları |
+| `test_phase4_roles.py` (37) | Rol tabanlı yetkilendirme, ilan limitleri, galeri logosu ve başvuru logosu, İETTS/VKN/adres zorunlu alan ve 422 doğrulamaları, yönetici uç noktaları |
 | `test_phase52_filters.py` (25) | İlan listesi filtreleri ve sıralama, katalog paket birleştirme, galeri adresi izinleri |
 
 Tarayıcı doğrulaması Playwright ile yapılmıştır: 1440 px ve 390 px genişliklerde, aydınlık ve
 gece modunda konsol hatası yok, yatay taşma yok, WCAG kontrast eşiğinin altında metin yok.
+Final smoke testi (`#/` açılış ve hero bandı, `#/secim` katalog seçimleri, `#/ilanlar` filtreleme,
+`#/hesabim` başvuru formu doğrulaması, `#/yonetim` başvuru detay grid'i) tüm kontrollerle geçer.
 
 ---
 
@@ -509,6 +550,8 @@ gece modunda konsol hatası yok, yatay taşma yok, WCAG kontrast eşiğinin alt�
 | **Faz 4 (rol)** | Rol tabanlı yetkilendirme (`admin` / `dealer` / `user`), galeri başvuruları, galeri logosu, ilan limitleri, 4 sütunlu kompakt vitrin |
 | **Faz 4.3** | Üye & Galeri Yönetimi tam sayfası (`#/yonetim`) |
 | **Faz 5.2** | İlanlar sayfası sol filtre sütunu (Marka → Model → Paket, fiyat/yıl/km, hasar, galeri), sonuç sayacı ve sıralama, mobil filtre paneli; "Bu Bilgilerle İlan Ver" köprüsü; detayda sistem tahmini karşılaştırması, galeri adresi ve galeriye tıklayınca yalnızca o galerinin ilanları |
+
+| **Faz 5.2 (uygulama turları)** | İl/Şehir SHAP uyumu, `#/yonetim` logo önizleme/lightbox, `#/hesabim` tam sayfası (eski profil penceresi kaldırıldı), kapalı galeri başvuru kartı ve başvuru logosu yükleme, İETTS/VKN/Vergi Dairesi/Adres zorunlu alan doğrulamaları, katalog bellek/session önbelleği ve anında hero bandı, tek parça Apple tarzı `IntroSplash` animasyonu |
 
 Sıradaki aşama: **Faz 6** — Docker ile paketleme, dağıtım ve tez dokümantasyonu.
 
