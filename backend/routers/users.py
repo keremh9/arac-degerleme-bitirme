@@ -28,36 +28,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post(
-    "/me/dealer-logo",
-    response_model=UserOut,
-    status_code=status.HTTP_201_CREATED,
-    summary="Galeri logosu yükle",
-)
-async def upload_dealer_logo(
-    user: CurrentUser,
-    db: DbSession,
-    file: UploadFile = File(..., description="1 adet JPG/PNG/WebP, en fazla 2 MB"),
-) -> UserOut:
-    """Onaylı galeri hesabının logosunu yükler ve profilini döndürür.
-
-    Kurallar:
-        * Yalnızca ``dealer`` (veya ``admin``) rolü.
-        * Tür dosyanın ilk baytlarından doğrulanır (JPEG/PNG/WebP).
-        * En fazla 2 MB.
+async def _replace_logo(user: User, db, file: UploadFile) -> UserOut:
+    """Logo dosyasını doğrular, diske yazar ve kullanıcının logosunu günceller.
 
     Yeni logo diske yazıldıktan ve veritabanı güncellendikten **sonra** eski
     logo silinir: bir hata olursa kullanıcı logosuz kalmaz.
     """
-    if user.role not in (ROLE_DEALER, ROLE_ADMIN):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Galeri logosu yalnızca onaylı galeri hesapları yükleyebilir. "
-                "Bireysel hesaplar önce galeri başvurusunda bulunmalıdır."
-            ),
-        )
-
     data = await file.read()
     label = file.filename or "logo"
 
@@ -95,6 +71,79 @@ async def upload_dealer_logo(
     from backend.routers.auth import _user_out
 
     return _user_out(user, db)
+
+
+def _remove_logo(user: User, db) -> UserOut:
+    """Kullanıcının logosunu ve diskteki dosyasını kaldırır."""
+    previous = user.dealer_logo_url
+    user.dealer_logo_url = None
+    db.commit()
+    db.refresh(user)
+    if previous:
+        uploads.delete_logo(previous)
+    logger.info("Galeri logosu kaldırıldı: kullanıcı=%s", user.id)
+    from backend.routers.auth import _user_out
+
+    return _user_out(user, db)
+
+
+@router.post(
+    "/me/dealer-logo",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Galeri logosu yükle",
+)
+async def upload_dealer_logo(
+    user: CurrentUser,
+    db: DbSession,
+    file: UploadFile = File(..., description="1 adet JPG/PNG/WebP, en fazla 2 MB"),
+) -> UserOut:
+    """Onaylı galeri hesabının logosunu yükler ve profilini döndürür.
+
+    Kurallar:
+        * Yalnızca ``dealer`` (veya ``admin``) rolü.
+        * Tür dosyanın ilk baytlarından doğrulanır (JPEG/PNG/WebP).
+        * En fazla 2 MB.
+    """
+    if user.role not in (ROLE_DEALER, ROLE_ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Galeri logosu yalnızca onaylı galeri hesapları yükleyebilir. "
+                "Bireysel hesaplar önce galeri başvurusunda bulunmalıdır."
+            ),
+        )
+    return await _replace_logo(user, db, file)
+
+
+@router.post(
+    "/me/dealer-application/logo",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Galeri başvurusu için logo yükle",
+)
+async def upload_application_logo(
+    user: CurrentUser,
+    db: DbSession,
+    file: UploadFile = File(..., description="1 adet JPG/PNG/WebP, en fazla 2 MB"),
+) -> UserOut:
+    """Bireysel üyenin galeri başvurusunda seçtiği logoyu yükler.
+
+    Logo kullanıcının ``dealer_logo_url`` alanına yazılır; yönetici başvuru
+    kartında bu logoyu görür ve başvuru onaylandığında galeri logosu hazır
+    olur. İlanlarda logo yalnızca onaylı galeri hesaplarında gösterilir.
+    """
+    return await _replace_logo(user, db, file)
+
+
+@router.delete(
+    "/me/dealer-application/logo",
+    response_model=UserOut,
+    summary="Galeri logosunu kaldır",
+)
+def delete_logo(user: CurrentUser, db: DbSession) -> UserOut:
+    """Kullanıcının kendi galeri/basvuru logosunu kaldırır."""
+    return _remove_logo(user, db)
 
 
 @router.post(

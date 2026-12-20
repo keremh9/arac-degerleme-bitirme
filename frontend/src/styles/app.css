@@ -5457,15 +5457,150 @@
   background: #0b1220;
 }
 
+.intro-logo-wrap {
+  position: absolute;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
 .intro-logo {
   position: absolute;
+  inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   max-width: none;
   user-select: none;
   pointer-events: none;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
 }
 
 :root[data-intro] .brand img[data-intro-logo] {
   visibility: hidden;
+}
+
+/* ===========================================================================
+   11. Hesabım (#/hesabim) — Bilgilerimi Düzenle tam sayfası
+   ===========================================================================
+   Eski profil penceresinin yerini alan ferah sayfa: Hesap Bilgileri, Profil
+   Bilgileri ve Galeri (onaylı galeri alanları veya bireysel başvuru kartı)
+   kartları. Geniş ekranda iki kolon (Profil Bilgileri solda, Galeri kartı
+   sağda); dar ekranda tek kolon. Tüm renkler tema belirteçlerinden gelir. */
+.profile-page {
+  padding-bottom: var(--space-8);
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+/* Hesap Bilgileri kartı tam satır; altındaki iki kart yan yana. */
+.profile-card:first-child {
+  grid-column: 1 / -1;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-card-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink);
+}
+
+.profile-card-email {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.profile-card-hint {
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+}
+
+.profile-card-body {
+  padding: var(--space-5);
+}
+
+.profile-card-body .account-role-card {
+  margin-bottom: 0;
+}
+
+/* Form alanları kart gövdesinde: auth-form'un üst boşluğu gerekmez. */
+.profile-form {
+  margin-top: 0;
+  gap: var(--space-4);
+}
+
+.profile-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.logo-uploader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Bireysel üye: sade galeri bilgi kartı + tek başvuru düğmesi. */
+.profile-gallery-cta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.profile-gallery-lead {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--ink-soft);
+}
+
+.profile-gallery-lead strong {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.profile-gallery-actions {
+  display: flex;
+}
+
+@media (max-width: 959px) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .profile-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-card-head,
+  .profile-card-body {
+    padding: var(--space-4);
+  }
+
+  .profile-gallery-actions .btn {
+    width: 100%;
+  }
 }

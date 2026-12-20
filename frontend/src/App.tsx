@@ -10,10 +10,11 @@
 //   ilan-ver      → İlan oluşturma (giriş zorunlu)
 //   ilan-detay    → Tek ilanın tam sayfası (#/ilan/<id>)
 //   kaydedilenler → Kaydedilen ilanlar (giriş zorunlu)
+//   hesabim       → Hesabım / Bilgilerimi Düzenle tam sayfası (giriş zorunlu)
 //   yonetim       → Üye & Galeri Yönetimi tam sayfası (yalnızca yönetici)
 //
 // Adres çubuğu hash ile yönetilir (#/secim, #/kmy, #/rapor, #/ilanlar,
-// #/ilan-ver, #/ilan/<id>, #/kaydedilenler, #/yonetim). Böylece tarayıcı
+// #/ilan-ver, #/ilan/<id>, #/kaydedilenler, #/hesabim, #/yonetim). Böylece tarayıcı
 // geri/ileri tuşları sorunsuz çalışır ve ilan detayının adresi paylaşılabilir.
 //
 // Üst çubuktaki logo ile ana sayfadaki "Aracını Değerle" düğmesi iki farklı
@@ -25,7 +26,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { adminApi, listingsApi } from './api/client'
+import { adminApi, listingsApi, prefetchCatalogBrands } from './api/client'
 import { AdminPage } from './components/AdminPage'
 import { AuthModal } from './components/AuthModal'
 import { CreateListingPage } from './components/CreateListingPage'
@@ -37,7 +38,7 @@ import { KmDamagePage } from './components/KmDamagePage'
 import { ListingDetailPage } from './components/ListingDetailPage'
 import { ListingsPage } from './components/ListingsPage'
 import { PhoneNotice } from './components/PhoneNotice'
-import { ProfileModal } from './components/ProfileModal'
+import { ProfilePage } from './components/ProfilePage'
 import { ReportPage } from './components/ReportPage'
 import { SavedListingsPage } from './components/SavedListingsPage'
 import { SelectPage } from './components/SelectPage'
@@ -91,8 +92,7 @@ export function App() {
   // `null` kapalı. `forListing` true ise ilan verme amacıyla açıldı ve
   // pencerede uyarı kutusu gösterilir.
   const [authModal, setAuthModal] = useState<{ forListing: boolean } | null>(null)
-  // "Bilgilerimi Düzenle" penceresi (üst çubuktaki kullanıcı menüsünden).
-  const [profileOpen, setProfileOpen] = useState(false)
+  // "Bilgilerimi Düzenle" artık pencere değil, #/hesabim tam sayfasıdır.
 
   // --- İlan verme --------------------------------------------------------
   // `prefill`: rapor sayfasından gelindiyse hazır araç; sıfırdan gelindiyse null.
@@ -106,6 +106,14 @@ export function App() {
   // Dön" ile gelindiğinde veya galeri adına tıklanıp tek galeriye süzüldüğünde
   // seçim kaybolmaz.
   const [listingFilters, setListingFilters] = useState<ListingFilters>(DEFAULT_LISTING_FILTERS)
+
+  // --- Katalog ön yükleme ------------------------------------------------
+  // İlk mount'ta (splash oynarken arka planda) marka listesi sessizce
+  // istenir ve önbelleğe yazılır; araç seçim ekranı açıldığında liste anında
+  // görünür.
+  useEffect(() => {
+    prefetchCatalogBrands()
+  }, [])
 
   // --- Yönlendirme -------------------------------------------------------
   // Adres çubuğundaki değişiklikleri (geri/ileri tuşu) izler.
@@ -479,8 +487,17 @@ export function App() {
     goTo('kaydedilenler')
   }, [goTo, user])
 
-  /** Üst çubuk menüsü: "Bilgilerimi Düzenle". */
-  const openProfile = useCallback(() => setProfileOpen(true), [])
+  /** Üst çubuk menüsü: "Bilgilerimi Düzenle" → #/hesabim tam sayfası. */
+  const openProfile = useCallback(() => goTo('hesabim'), [goTo])
+
+  /** Telefon uyarısındaki "Numara Ekle": giriş yoksa üyelik penceresi. */
+  const openProfileOrAuth = useCallback(() => {
+    if (!user) {
+      setAuthModal({ forListing: false })
+      return
+    }
+    goTo('hesabim')
+  }, [goTo, user])
 
   const toggleMine = useCallback(() => {
     setMineOnly((current) => !current)
@@ -518,9 +535,13 @@ export function App() {
   const handleLogout = useCallback(() => {
     logout()
     setMineOnly(false)
-    setProfileOpen(false)
     // Giriş (yeğâne yönetici için yetki) gerektiren sayfadaysa vitrine dön.
-    if (flow.step === 'ilan-ver' || flow.step === 'kaydedilenler' || flow.step === 'yonetim') {
+    if (
+      flow.step === 'ilan-ver' ||
+      flow.step === 'kaydedilenler' ||
+      flow.step === 'hesabim' ||
+      flow.step === 'yonetim'
+    ) {
       goTo('ilanlar')
     }
   }, [flow.step, goTo, logout])
@@ -647,6 +668,14 @@ export function App() {
             <p className="card-note">İlan vermek için üye girişi yapmanız gerekmektedir.</p>
           </div>
         )
+      case 'hesabim':
+        return user ? (
+          <ProfilePage onChange={refreshUser} />
+        ) : sessionLoading ? null : (
+          <div className="shell" style={{ paddingTop: 'var(--space-7)' }}>
+            <p className="card-note">Bilgilerinizi düzenlemek için üye girişi yapmanız gerekmektedir.</p>
+          </div>
+        )
       case 'yonetim':
         // Yetki denetimi yukarıdaki efektte yapılır; yönlendirme tamamlanana
         // kadar boş bir kabuk çizilir (sayfa görünmez).
@@ -702,6 +731,7 @@ export function App() {
     editListing,
     onListingDeleted,
     handleAdminChanged,
+    refreshUser,
     sessionLoading,
   ])
 
@@ -727,7 +757,7 @@ export function App() {
       <main className="main">
         {/* Telefon eksikse yönlendirici uyarı (Google girişi sonrası vb.). */}
         <div className="shell">
-          <PhoneNotice user={user} />
+          <PhoneNotice user={user} onOpenProfile={openProfileOrAuth} />
         </div>
         {page}
       </main>
@@ -746,9 +776,6 @@ export function App() {
         />
       ) : null}
 
-      {profileOpen && user ? (
-        <ProfileModal onClose={() => setProfileOpen(false)} />
-      ) : null}
     </div>
     </IntroGate>
   )

@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from backend.db.models import ValuationHistory
 from backend.dependencies import DbSession, OptionalUser
@@ -24,7 +24,7 @@ from backend.schemas import (
     WhatIfRequest,
     WhatIfResponse,
 )
-from backend.services.catalog import LOW_DATA_THRESHOLD, get_catalog_service
+from backend.services.catalog import LOW_DATA_THRESHOLD, get_catalog_options, get_catalog_service
 from backend.services.expenses import gider_ozeti
 from backend.services.market import get_market_service
 from backend.services.valuation import get_valuation_service
@@ -199,6 +199,7 @@ def explain(payload: PredictionRequest) -> ExplanationResponse:
 # ---------------------------------------------------------------------------
 @router.get("/catalog", response_model=CatalogList, summary="Katalog seviyesi")
 def catalog(
+    response: Response,
     seviye: str = Query(
         default="marka",
         pattern="^(marka|model|yil|paket)$",
@@ -221,8 +222,6 @@ def catalog(
     * ``GET /catalog?seviye=yil&marka=Nissan&model=Qashqai`` → yıllar
     * ``GET /catalog?seviye=paket&marka=Nissan&model=Qashqai&yil=2012`` → paketler
     """
-    service = _catalog_or_503()
-
     # `paket` seviyesinde `yil` de opsiyoneldir: ilan filtresindeki bağımlı
     # Marka → Model → Paket seçimi yıl sormadan paket listesini ister. Yıl
     # verilmezse o marka-modelin **tüm yıllardaki** paketleri birleştirilir.
@@ -244,22 +243,34 @@ def catalog(
     if yil is not None:
         secim["yil"] = yil
 
-    if seviye == "marka":
-        secenekler = service.brands()
-    elif seviye == "model":
-        secenekler = service.models(str(marka))
-    elif seviye == "yil":
-        secenekler = service.years(str(marka), str(model))
-    elif yil is None:
-        secenekler = service.all_packages(str(marka), str(model))
-    else:
-        secenekler = service.packages(str(marka), str(model), int(yil or 0))
+    # Yanıt, bellek içi önbellekten döner (ilk çağrıda servis üzerinden
+    # hesaplanıp önbelleğe yazılır). Veri seti yoksa 503.
+    try:
+        if seviye == "paket" and yil is not None:
+            secenekler, esik = get_catalog_options(
+                seviye, str(marka), str(model), int(yil)
+            )
+        elif seviye == "paket":
+            secenekler, esik = get_catalog_options(seviye, str(marka), str(model), None)
+        elif seviye == "yil":
+            secenekler, esik = get_catalog_options(seviye, str(marka), str(model), None)
+        else:
+            secenekler, esik = get_catalog_options(seviye, marka, model, None)
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Araç kataloğu yüklenemedi: {error}",
+        ) from error
+
+    # Katalog içeriği istekler arasında değişmez: tarayıcı da kısa süre
+    # önbellekleyebilir.
+    response.headers["Cache-Control"] = "public, max-age=3600"
 
     return CatalogList(
         seviye=seviye,  # type: ignore[arg-type]
         secim=secim,
         secenekler=secenekler,
-        dusuk_veri_esigi=LOW_DATA_THRESHOLD,
+        dusuk_veri_esigi=esik,
     )
 
 

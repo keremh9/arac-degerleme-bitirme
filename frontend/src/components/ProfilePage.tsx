@@ -1,0 +1,728 @@
+// Hesabım (#/hesabim) — Bilgilerimi Düzenle tam sayfası.
+//
+// Eski `ProfileModal` penceresinin yerini alır. Üst çubuktaki kullanıcı
+// menüsündeki "Bilgilerimi Düzenle" ve telefon uyarısındaki "Numara Ekle"
+// buraya yönlendirir.
+//
+// Sayfa üç karttan oluşur:
+//
+//   1. Hesap kartı      — rol rozeti ve ilan hakkı (her rolde görünür)
+//   2. Profil Bilgileri — Ad Soyad (maskeli görünüm notu), Telefon, telefon
+//                         iletişim izni ve Kaydet (her rolde görünür)
+//   3. Galeri kartı     — role göre değişir:
+//        dealer / admin → Galeri Adı, Galeri Adresi, Galeri Logosu alanları
+//                         doğrudan açık; Kaydet ile birlikte kaydedilir.
+//        user (bireysel) → sade bilgi kartı + tek "Onaylı Galeriye Başvur"
+//                         butonu. Form ilk açılışta **kapalıdır**; butona
+//                         basınca açılır. Reddedilmiş başvuruda uyarı ve
+//                         "Yeniden Başvur" görünür. Bekleyen başvuruda
+//                         "Başvurunuz yönetici incelemesinde." yazar.
+//
+// Başvuru formundaki logo (önizleme + kaldırma) backend'e hemen yüklenir
+// (`POST /users/me/dealer-application/logo`) ve yönetim panelindeki başvuru
+// kartında görünür.
+
+import { useEffect, useRef, useState } from 'react'
+
+import { ApiError, dealerApi } from '../api/client'
+import type { Role, User } from '../api/types'
+import type { ReactNode } from 'react'
+import { useSession } from '../state/session'
+import type { SessionValue } from '../state/session'
+
+export interface ProfilePageProps {
+  onChange?: () => void
+}
+
+// Rol → hesap bilgi kartında görünen ilan hakkı ve kısa açıklama.
+const ROLE_INFO: Record<Role, { label: string; quota: string; note: string }> = {
+  user: {
+    label: 'Bireysel Üye',
+    quota: '3 ilan hakkı',
+    note: 'Bireysel hesabınızla aynı anda en fazla 3 aktif ilan yayınlayabilirsiniz.',
+  },
+  dealer: {
+    label: 'Onaylı Galeri',
+    quota: '30 ilan hakkı',
+    note: 'Onaylı galeri hesabınızla aynı anda en fazla 30 aktif ilan yayınlayabilir, galeri logonuzla görünebilirsiniz.',
+  },
+  admin: {
+    label: 'Yönetici',
+    quota: 'Sınırsız',
+    note: 'Yönetici hesabında ilan sınırı yoktur; üye ve galeri yönetimine erişebilirsiniz.',
+  },
+}
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024
+
+export function ProfilePage({ onChange }: ProfilePageProps) {
+  const { user, updateProfile, refreshUser } = useSession()
+
+  // Oturum henüz yüklenmediyse veya çıkış yapıldıysa sayfa içeriği çizilmez.
+  if (!user) {
+    return (
+      <div className="shell profile-page">
+        <div className="page-head">
+          <div>
+            <h1>Hesabım</h1>
+            <p>Bilgilerinizi düzenlemek için üye girişi yapmanız gerekmektedir.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <ProfileContent
+      key={user.id}
+      user={user}
+      updateProfile={updateProfile}
+      refreshUser={refreshUser}
+      onChange={onChange}
+    />
+  )
+}
+
+function ProfileContent({
+  user,
+  updateProfile,
+  refreshUser,
+  onChange,
+}: {
+  user: User
+  updateProfile: SessionValue['updateProfile']
+  refreshUser: SessionValue['refreshUser']
+  onChange?: () => void
+}) {
+  // --- Profil bilgileri -----------------------------------------------------
+  const [fullName, setFullName] = useState(user.full_name ?? '')
+  const [phone, setPhone] = useState(user.phone ?? '')
+  const [allowPhone, setAllowPhone] = useState(Boolean(user.allow_phone_contact))
+
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  // --- Galeri bilgileri (dealer / admin) -----------------------------------
+  const canHaveGallery = user.role === 'dealer' || user.role === 'admin'
+  const [dealerName, setDealerName] = useState(user.dealer_name ?? '')
+  const [dealerAddress, setDealerAddress] = useState(user.dealer_address ?? '')
+  const [galleryError, setGalleryError] = useState<string | null>(null)
+  const [gallerySaved, setGallerySaved] = useState(false)
+  const [gallerySaving, setGallerySaving] = useState(false)
+
+  // --- Başvuru formu (bireysel üye) ----------------------------------------
+  const [formOpen, setFormOpen] = useState(false)
+  const [applicationName, setApplicationName] = useState(user.dealer_name ?? '')
+  const [applicationNote, setApplicationNote] = useState('')
+  const [applicationError, setApplicationError] = useState<string | null>(null)
+  const [applicationBusy, setApplicationBusy] = useState(false)
+  const [applicationSent, setApplicationSent] = useState(false)
+
+  // Logo durumu her iki biçimde de ortak: `user.dealer_logo_url` sunucudaki
+  // güncel adresi taşır.
+  const [logoUrl, setLogoUrl] = useState<string | null>(user.dealer_logo_url ?? null)
+  const [logoError, setLogoError] = useState<string | null>(null)
+  const [logoBusy, setLogoBusy] = useState(false)
+  const logoInputRef = useRef<HTMLInputElement | null>(null)
+  // Seçilen dosyanın anlık önizlemesi (yükleme sürerken veya başarısız olursa).
+  const [localPreview, setLocalPreview] = useState<string | null>(null)
+  const localPreviewRef = useRef<string | null>(null)
+
+  // Blob URL'si açık kalmasın.
+  useEffect(() => {
+    return () => {
+      if (localPreviewRef.current) URL.revokeObjectURL(localPreviewRef.current)
+    }
+  }, [])
+
+  const setPreview = (url: string | null) => {
+    if (localPreviewRef.current) URL.revokeObjectURL(localPreviewRef.current)
+    localPreviewRef.current = url
+    setLocalPreview(url)
+  }
+
+  // Sunucudan tazelenen logo adresi (başka sekmede değişmiş olabilir).
+  useEffect(() => {
+    setLogoUrl(user.dealer_logo_url ?? null)
+    if (user.dealer_logo_url) setPreview(null)
+  }, [user.dealer_logo_url])
+
+  // Başvuru durumu: sunucudan gelen en son durum + bu sayfada gönderilen.
+  const applicationStatus = applicationSent
+    ? 'pending'
+    : (user.dealer_application_status ?? null)
+
+  // Numara boşaltıldığında izin de kapanır: arayüz, sunucunun kuralını
+  // önceden uygular ki kullanıcı 422 hatasıyla karşılaşmasın.
+  useEffect(() => {
+    if (!phone.trim() && allowPhone) setAllowPhone(false)
+  }, [phone, allowPhone])
+
+  const submitProfile = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (saving) return
+
+    setSaving(true)
+    setError(null)
+    setSaved(false)
+    try {
+      await updateProfile({
+        full_name: fullName.trim() || null,
+        phone: phone.trim() || null,
+        allow_phone_contact: Boolean(phone.trim()) && allowPhone,
+      })
+      setSaved(true)
+      onChange?.()
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Bilgiler kaydedilemedi. Lütfen yeniden deneyin.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Galeri bilgileri (ad + adres) profil kaydından ayrı gönderilir; sunucu
+  // bu alanları yalnızca galeri/yönetici rolünde kabul eder.
+  const submitGallery = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (gallerySaving) return
+
+    setGallerySaving(true)
+    setGalleryError(null)
+    setGallerySaved(false)
+    try {
+      await updateProfile({
+        dealer_name: dealerName.trim() || null,
+        dealer_address: dealerAddress.trim() || null,
+      })
+      setGallerySaved(true)
+      onChange?.()
+    } catch (caught) {
+      setGalleryError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Galeri bilgileri kaydedilemedi. Lütfen yeniden deneyin.',
+      )
+    } finally {
+      setGallerySaving(false)
+    }
+  }
+
+  // --- Logo yükleme --------------------------------------------------------
+  // Hem başvuru formu hem galeri kartı aynı işleyiciyi kullanır: bireysel
+  // üye başvuru uç noktasını, galeri/yönetici doğrudan galeri uç noktasını.
+  // Boyut denetimi `file.size` yerine önizleme (blob URL) üretilebilen ve
+  // sunucunun kabul ettiği türlerle yapılır: tarayıcıların `file.type`
+  // değeri platforma göre boş gelebilir; gerçek doğrulama sunucudadır.
+  const uploadLogo = async (file: File) => {
+    setLogoError(null)
+    if (file.size > MAX_LOGO_BYTES) {
+      setLogoError('Logo 2 MB sınırını aşıyor. Daha küçük bir görsel seçin.')
+      return
+    }
+
+    // Anlık önizleme: dosya seçildiği anda gösterilir.
+    setPreview(URL.createObjectURL(file))
+    setLogoBusy(true)
+    try {
+      const updated = canHaveGallery
+        ? await dealerApi.uploadLogo(file)
+        : await dealerApi.uploadApplicationLogo(file)
+      setLogoUrl(updated.dealer_logo_url ?? null)
+      setPreview(null)
+      await refreshUser()
+      onChange?.()
+    } catch (caught) {
+      setPreview(null)
+      setLogoError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Logo yüklenemedi.',
+      )
+    } finally {
+      setLogoBusy(false)
+    }
+  }
+
+  const removeLogo = async () => {
+    setLogoError(null)
+    setLogoBusy(true)
+    try {
+      const updated = await dealerApi.removeLogo()
+      setLogoUrl(updated.dealer_logo_url ?? null)
+      setPreview(null)
+      await refreshUser()
+      onChange?.()
+    } catch (caught) {
+      setLogoError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Logo kaldırılamadı.',
+      )
+    } finally {
+      setLogoBusy(false)
+    }
+  }
+
+  // --- Galeri başvurusu ----------------------------------------------------
+  const openApplicationForm = () => {
+    setApplicationError(null)
+    setFormOpen(true)
+  }
+
+  const cancelApplication = () => {
+    setApplicationError(null)
+    setFormOpen(false)
+  }
+
+  const submitApplication = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (applicationBusy) return
+    if (applicationName.trim().length < 2) {
+      setApplicationError('Galeri adı en az 2 karakter olmalı.')
+      return
+    }
+
+    setApplicationBusy(true)
+    setApplicationError(null)
+    try {
+      await dealerApi.apply({
+        dealer_name: applicationName.trim(),
+        tax_or_note: applicationNote.trim() || null,
+      })
+      setApplicationSent(true)
+      setFormOpen(false)
+      await refreshUser()
+      onChange?.()
+    } catch (caught) {
+      setApplicationError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Başvuru gönderilemedi.',
+      )
+    } finally {
+      setApplicationBusy(false)
+    }
+  }
+
+  const roleInfo = ROLE_INFO[user.role]
+  const logoInitial = (dealerName || applicationName || fullName || 'G')
+    .trim()
+    .slice(0, 1)
+    .toUpperCase()
+
+  return (
+    <div className="shell profile-page">
+      <div className="page-head">
+        <div>
+          <h1>Hesabım</h1>
+          <p>
+            İletişim bilgileriniz yalnızca izin verdiğinizde ilanlarınızda
+            görünür. Değişiklikler kaydettiğinizde hemen geçerli olur.
+          </p>
+        </div>
+      </div>
+
+      <div className="profile-layout">
+        {/* --- 1. Hesap kartı: rol ve ilan hakkı --------------------------- */}
+        <section className="card profile-card" aria-labelledby="hesap-bilgi-baslik">
+          <div className="profile-card-head">
+            <h2 className="profile-card-title" id="hesap-bilgi-baslik">
+              Hesap Bilgileri
+            </h2>
+            <span className="profile-card-email">{user.email}</span>
+          </div>
+          <div className="profile-card-body">
+            <div className="account-role-card" data-role={user.role}>
+              <div className="account-role-card-head">
+                <span className="account-role-card-label">{roleInfo.label}</span>
+                <span className="account-role-card-quota">{roleInfo.quota}</span>
+              </div>
+              <p className="account-role-card-note">{roleInfo.note}</p>
+            </div>
+          </div>
+        </section>
+
+        {/* --- 2. Profil bilgileri: ad, telefon, izin ---------------------- */}
+        <section className="card profile-card" aria-labelledby="profil-bilgi-baslik">
+          <div className="profile-card-head">
+            <h2 className="profile-card-title" id="profil-bilgi-baslik">
+              Profil Bilgileri
+            </h2>
+          </div>
+          <form className="profile-card-body auth-form profile-form" onSubmit={submitProfile} noValidate>
+            <div className="field">
+              <label htmlFor="profil-ad">Ad Soyad</label>
+              <input
+                id="profil-ad"
+                className="input"
+                type="text"
+                autoComplete="name"
+                placeholder="Adınız ve soyadınız"
+                value={fullName}
+                maxLength={200}
+                disabled={saving}
+                onChange={(event) => setFullName(event.target.value)}
+              />
+              <span className="field-help">
+                İlanlarınızda yalnızca adınız ve soyadınızın ilk harfi görünür
+                (örn. “Kerem H.”).
+              </span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="profil-telefon">Telefon Numarası</label>
+              <input
+                id="profil-telefon"
+                className="input num"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="0532 123 45 67"
+                value={phone}
+                maxLength={30}
+                disabled={saving}
+                onChange={(event) => setPhone(event.target.value)}
+              />
+            </div>
+
+            <label className="check-row" htmlFor="profil-telefon-izin">
+              <input
+                id="profil-telefon-izin"
+                type="checkbox"
+                checked={allowPhone}
+                disabled={saving || !phone.trim()}
+                onChange={(event) => setAllowPhone(event.target.checked)}
+              />
+              <span>
+                İlanlarımda telefon numaram üzerinden bana ulaşılmasına izin
+                veriyorum.
+              </span>
+            </label>
+
+            {saved ? (
+              <div className="notice notice-ok" role="status">
+                <span className="notice-icon" aria-hidden="true">
+                  ✓
+                </span>
+                <span>Bilgileriniz kaydedildi.</span>
+              </div>
+            ) : null}
+
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="profile-actions">
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? 'Kaydediliyor…' : 'Kaydet'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        {/* --- 3. Galeri kartı --------------------------------------------- */}
+        {canHaveGallery ? (
+          <section className="card profile-card profile-card-wide" aria-labelledby="galeri-bilgi-baslik">
+            <div className="profile-card-head">
+              <h2 className="profile-card-title" id="galeri-bilgi-baslik">
+                Galeri Bilgileri
+              </h2>
+              <span className="profile-card-hint">
+                İlanlarınızda ve vitrin kartlarında görünür
+              </span>
+            </div>
+            <form className="profile-card-body auth-form profile-form" onSubmit={submitGallery} noValidate>
+              <div className="profile-grid-2">
+                <div className="field">
+                  <label htmlFor="profil-galeri-ad">Galeri Adı</label>
+                  <input
+                    id="profil-galeri-ad"
+                    className="input"
+                    type="text"
+                    placeholder="Örn. Hakan Otomotiv"
+                    value={dealerName}
+                    maxLength={200}
+                    disabled={gallerySaving}
+                    onChange={(event) => setDealerName(event.target.value)}
+                  />
+                  <span className="field-help">
+                    İlanlarınızda ve vitrin kartlarında görünen ticari ünvan.
+                  </span>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="profil-galeri-adres">Galeri Adresi</label>
+                  <input
+                    id="profil-galeri-adres"
+                    className="input"
+                    type="text"
+                    placeholder="Örn. Atatürk Cad. No: 42, Şişli / İstanbul"
+                    value={dealerAddress}
+                    maxLength={300}
+                    disabled={gallerySaving}
+                    onChange={(event) => setDealerAddress(event.target.value)}
+                  />
+                  <span className="field-help">
+                    Opsiyonel. İlan detayındaki satıcı kartında galeri adınızın
+                    altında görünür; boş bırakırsanız adres satırı çizilmez.
+                  </span>
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="field-label">Galeri Logosu</span>
+                <div className="logo-uploader">
+                  <LogoPreview url={localPreview ?? logoUrl} initial={logoInitial} />
+                  <div className="logo-uploader-body">
+                    <div className="logo-uploader-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={logoBusy}
+                        onClick={() => logoInputRef.current?.click()}
+                      >
+                        {logoBusy ? 'Yükleniyor…' : logoUrl ? 'Logoyu Değiştir' : 'Logo Yükle'}
+                      </button>
+                      {logoUrl ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-quiet"
+                          disabled={logoBusy}
+                          onClick={() => void removeLogo()}
+                        >
+                          Kaldır
+                        </button>
+                      ) : null}
+                    </div>
+                    <span className="field-help">PNG, JPG veya WebP · en fazla 2 MB.</span>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="visually-hidden"
+                      aria-label="Galeri logosu seç"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) void uploadLogo(file)
+                        event.target.value = ''
+                      }}
+                    />
+                  </div>
+                </div>
+                {logoError ? (
+                  <p className="form-error" role="alert">
+                    {logoError}
+                  </p>
+                ) : null}
+              </div>
+
+              {gallerySaved ? (
+                <div className="notice notice-ok" role="status">
+                  <span className="notice-icon" aria-hidden="true">
+                    ✓
+                  </span>
+                  <span>Galeri bilgileriniz kaydedildi.</span>
+                </div>
+              ) : null}
+
+              {galleryError ? (
+                <p className="form-error" role="alert">
+                  {galleryError}
+                </p>
+              ) : null}
+
+              <div className="profile-actions">
+                <button type="submit" className="btn btn-primary" disabled={gallerySaving}>
+                  {gallerySaving ? 'Kaydediliyor…' : 'Kaydet'}
+                </button>
+              </div>
+            </form>
+          </section>
+        ) : (
+          <section className="card profile-card profile-card-wide" aria-labelledby="galeri-gecis-baslik">
+            <div className="profile-card-head">
+              <h2 className="profile-card-title" id="galeri-gecis-baslik">
+                Onaylı Galeri
+              </h2>
+            </div>
+            <div className="profile-card-body profile-gallery-cta">
+              {applicationStatus === 'pending' ? (
+                <div className="notice notice-info" role="status">
+                  <span className="notice-icon" aria-hidden="true">
+                    ⏳
+                  </span>
+                  <span>
+                    {applicationSent
+                      ? 'Başvurunuz alındı. Yönetici incelemesi tamamlandığında hesabınız galeri hesabına yükseltilecektir.'
+                      : 'Başvurunuz yönetici incelemesinde.'}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <p className="profile-gallery-lead">
+                    <strong>Bireysel Hesap</strong> — Onaylı galeriye geçerek ilan
+                    limitinizi 30’a çıkarabilir, ilanlarınızda galeri adınız ve
+                    logonuzla görünebilirsiniz.
+                  </p>
+
+                  {applicationStatus === 'rejected' ? (
+                    <p className="form-error" role="alert">
+                      Önceki başvurunuz reddedildi.
+                    </p>
+                  ) : null}
+
+                  {!formOpen ? (
+                    <div className="profile-gallery-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={openApplicationForm}
+                      >
+                        {applicationStatus === 'rejected'
+                          ? 'Yeniden Başvur'
+                          : 'Onaylı Galeriye Başvur'}
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      className="auth-form profile-form"
+                      onSubmit={submitApplication}
+                      noValidate
+                    >
+                      <div className="field">
+                        <label htmlFor="basvuru-galeri-ad">Galeri Adı</label>
+                        <input
+                          id="basvuru-galeri-ad"
+                          className="input"
+                          type="text"
+                          placeholder="Örn. Hakan Otomotiv"
+                          value={applicationName}
+                          maxLength={200}
+                          disabled={applicationBusy}
+                          onChange={(event) => setApplicationName(event.target.value)}
+                        />
+                      </div>
+
+                      <div className="field">
+                        <span className="field-label">Galeri Logosu / Fotoğraf</span>
+                        <div className="logo-uploader">
+                          <LogoPreview url={localPreview ?? logoUrl} initial={logoInitial} />
+                          <div className="logo-uploader-body">
+                            <div className="logo-uploader-actions">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={logoBusy}
+                                onClick={() => logoInputRef.current?.click()}
+                              >
+                                {logoBusy
+                                  ? 'Yükleniyor…'
+                                  : logoUrl
+                                    ? 'Logoyu Değiştir'
+                                    : 'Logo Yükle'}
+                              </button>
+                              {logoUrl ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-quiet"
+                                  disabled={logoBusy}
+                                  onClick={() => void removeLogo()}
+                                >
+                                  Kaldır
+                                </button>
+                              ) : null}
+                            </div>
+                            <span className="field-help">
+                              Opsiyonel. PNG, JPG veya WebP · en fazla 2 MB. Seçtiğiniz
+                              logo yönetici incelemesinde başvurunuzla birlikte görünür.
+                            </span>
+                            <input
+                              ref={logoInputRef}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="visually-hidden"
+                              aria-label="Galeri logosu seç"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0]
+                                if (file) void uploadLogo(file)
+                                event.target.value = ''
+                              }}
+                            />
+                          </div>
+                        </div>
+                        {logoError ? (
+                          <p className="form-error" role="alert">
+                            {logoError}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="basvuru-not">Vergi No / Kısa Bilgi</label>
+                        <textarea
+                          id="basvuru-not"
+                          className="input textarea"
+                          rows={3}
+                          maxLength={1000}
+                          placeholder="Vergi numaranız veya galeriniz hakkında kısa bir açıklama"
+                          value={applicationNote}
+                          disabled={applicationBusy}
+                          onChange={(event) => setApplicationNote(event.target.value)}
+                        />
+                      </div>
+
+                      {applicationError ? (
+                        <p className="form-error" role="alert">
+                          {applicationError}
+                        </p>
+                      ) : null}
+
+                      <div className="profile-actions">
+                        <button
+                          type="button"
+                          className="btn btn-quiet"
+                          onClick={cancelApplication}
+                          disabled={applicationBusy}
+                        >
+                          Vazgeç
+                        </button>
+                        <button type="submit" className="btn btn-primary" disabled={applicationBusy}>
+                          {applicationBusy ? 'Gönderiliyor…' : 'Başvuruyu Gönder'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Logo önizlemesi: görsel varsa kırpılmadan, yoksa baş harf. */
+function LogoPreview({ url, initial }: { url: string | null; initial: string }): ReactNode {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [url])
+
+  return (
+    <span className="logo-uploader-preview" aria-hidden="true">
+      {url && !failed ? (
+        <img src={url} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <span className="logo-uploader-initial">{initial || 'G'}</span>
+      )}
+    </span>
+  )
+}

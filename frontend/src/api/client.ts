@@ -222,9 +222,132 @@ export const valuationApi = {
 }
 
 // --- Katalog ---------------------------------------------------------------
+// Katalog listeleri (marka → model → yıl → paket) oturum boyunca değişmez.
+// Bu yüzden `GET /catalog` yanıtları iki katmanda önbelleklenir:
+//
+//   1. Modül içi `Map` — aynı oturumda tekrar istenen seçim anında döner.
+//   2. `sessionStorage` — sayfa yenilense bile aynı oturumda tekrar ağa
+//      çıkılmaz (depolama kapalıysa sessizce devre dışı kalır).
+//
+// Aynı sorgu eş zamanlı iki kez istenirse tek uçuş paylaşılır (`inflight`).
+// Bireysel `AbortSignal` paylaşılan isteği iptal etmez; çağıran iptal
+// edilmişse çağırana AbortError fırlatılır.
+const CATALOG_MEMORY = new Map<string, CatalogList>()
+const CATALOG_INFLIGHT = new Map<string, Promise<CatalogList>>()
+const CATALOG_STORAGE_PREFIX = 'catalog:v1:'
+const CATALOG_STORAGE_INDEX = 'catalog:v1:__keys'
+const CATALOG_STORAGE_MAX = 150
+
+function catalogCacheKey(params: CatalogQuery): string {
+  return JSON.stringify([
+    params.seviye,
+    params.marka ?? null,
+    params.model ?? null,
+    params.yil ?? null,
+  ])
+}
+
+function abortError(): DOMException {
+  return new DOMException('İstek iptal edildi.', 'AbortError')
+}
+
+function readSessionCatalog(key: string): CatalogList | null {
+  try {
+    const raw = window.sessionStorage.getItem(CATALOG_STORAGE_PREFIX + key)
+    return raw ? (JSON.parse(raw) as CatalogList) : null
+  } catch {
+    return null
+  }
+}
+
+function writeSessionCatalog(key: string, data: CatalogList): void {
+  try {
+    const storage = window.sessionStorage
+    let keys: string[] = []
+    try {
+      keys = JSON.parse(storage.getItem(CATALOG_STORAGE_INDEX) ?? '[]') as string[]
+    } catch {
+      keys = []
+    }
+    if (!keys.includes(key)) keys.push(key)
+    // Depolama sınırsız değil: en eski kayıtlar düşürülür.
+    while (keys.length > CATALOG_STORAGE_MAX) {
+      const dropped = keys.shift()
+      if (dropped) storage.removeItem(CATALOG_STORAGE_PREFIX + dropped)
+    }
+    storage.setItem(CATALOG_STORAGE_PREFIX + key, JSON.stringify(data))
+    storage.setItem(CATALOG_STORAGE_INDEX, JSON.stringify(keys))
+  } catch {
+    // Kota dolu veya depolama kapalı: yalnızca bellek önbelleğiyle devam.
+  }
+}
+
+function cachedCatalog(params: CatalogQuery): CatalogList | null {
+  const key = catalogCacheKey(params)
+  const inMemory = CATALOG_MEMORY.get(key)
+  if (inMemory) return inMemory
+  const stored = readSessionCatalog(key)
+  if (stored) {
+    CATALOG_MEMORY.set(key, stored)
+    return stored
+  }
+  return null
+}
+
+function fetchCatalogList(params: CatalogQuery, signal?: AbortSignal): Promise<CatalogList> {
+  if (signal?.aborted) return Promise.reject(abortError())
+
+  const hit = cachedCatalog(params)
+  if (hit) return Promise.resolve(hit)
+
+  const key = catalogCacheKey(params)
+  let pending = CATALOG_INFLIGHT.get(key)
+  if (!pending) {
+    pending = request<CatalogList>(`/catalog${query(params)}`)
+      .then((data) => {
+        CATALOG_MEMORY.set(key, data)
+        writeSessionCatalog(key, data)
+        return data
+      })
+      .finally(() => {
+        CATALOG_INFLIGHT.delete(key)
+      })
+    CATALOG_INFLIGHT.set(key, pending)
+  }
+
+  if (!signal) return pending
+  // Paylaşılan istek sürmeye devam eder; yalnızca bu çağıran iptali görür.
+  return new Promise<CatalogList>((resolve, reject) => {
+    const onAbort = () => reject(abortError())
+    signal.addEventListener('abort', onAbort, { once: true })
+    pending!
+      .then(
+        (data) => {
+          signal.removeEventListener('abort', onAbort)
+          resolve(data)
+        },
+        (error: unknown) => {
+          signal.removeEventListener('abort', onAbort)
+          reject(error)
+        },
+      )
+  })
+}
+
+/**
+ * Marka listesini (ve önbellekte yoksa) arka planda sessizce ısıtır.
+ *
+ * `App` ilk açıldığında, açılış animasyonu oynarken çağrılır; kullanıcı
+ * araç seçimine geldiğinde markalar anında görünür. Hata yutulur.
+ */
+export function prefetchCatalogBrands(): void {
+  void fetchCatalogList({ seviye: 'marka' }).catch(() => {
+    // Ön yükleme başarısız olursa sayfa kendi hatasını normal gösterir.
+  })
+}
+
 export const catalogApi = {
-  list: (params: CatalogQuery, signal?: AbortSignal) =>
-    request<CatalogList>(`/catalog${query(params)}`, { signal }),
+  list: (params: CatalogQuery, signal?: AbortSignal) => fetchCatalogList(params, signal),
 
   specs: (params: CatalogSpecsQuery, signal?: AbortSignal) =>
     request<CatalogSpecs>(`/catalog/specs${query(params)}`, { signal }),
@@ -299,6 +422,20 @@ export const dealerApi = {
     form.append('file', file, file.name)
     return request<User>('/users/me/dealer-logo', { method: 'POST', form, signal })
   },
+
+  /**
+   * Bireysel üyenin galeri başvurusunda seçtiği logoyu yükler. Logo hesaba
+   * yazılır ve yönetim panelindeki başvuru kartında görünür.
+   */
+  uploadApplicationLogo: async (file: File, signal?: AbortSignal) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return request<User>('/users/me/dealer-application/logo', { method: 'POST', form, signal })
+  },
+
+  /** Kullanıcının galeri / başvuru logosunu kaldırır. */
+  removeLogo: (signal?: AbortSignal) =>
+    request<User>('/users/me/dealer-application/logo', { method: 'DELETE', signal }),
 
   /** Onaylı galeri başvurusu gönderir (bireysel üye). */
   apply: (body: DealerApplicationBody) =>

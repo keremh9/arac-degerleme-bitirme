@@ -570,3 +570,78 @@ class CatalogService:
 def get_catalog_service() -> CatalogService:
     """Kataloğu süreç ömrü boyunca tek örnek olarak tutar."""
     return CatalogService.load()
+
+
+# ---------------------------------------------------------------------------
+# Yanıt önbelleği (bellek içi)
+# ---------------------------------------------------------------------------
+# Katalog verisi istekler arasında değişmez. Aynı seviye/seçim için üretilen
+# yanıt listesi bellekte tutulur; böylece tekrarlanan sorgular (örn. marka
+# listesi, popüler model/yıl seçimleri) DB/veri setine hiç dokunmadan döner.
+#
+# Anahtar: (seviye, marka, model, yil). Değer: (secenekler, dusuk_veri_esigi).
+CatalogKey = tuple[str, str | None, str | None, int | None]
+
+_catalog_response_cache: dict[CatalogKey, tuple[list[dict[str, Any]], int]] = {}
+
+
+def _compute_catalog_options(
+    service: CatalogService,
+    seviye: str,
+    marka: str | None,
+    model: str | None,
+    yil: int | None,
+) -> list[dict[str, Any]]:
+    """Bir katalog seviyesinin seçeneklerini servis üzerinden üretir."""
+    if seviye == "marka":
+        return service.brands()
+    if seviye == "model":
+        return service.models(str(marka))
+    if seviye == "yil":
+        return service.years(str(marka), str(model))
+    if yil is None:
+        return service.all_packages(str(marka), str(model))
+    return service.packages(str(marka), str(model), int(yil))
+
+
+def get_catalog_options(
+    seviye: str,
+    marka: str | None = None,
+    model: str | None = None,
+    yil: int | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Katalog seçeneklerini bellek içi önbellekten (yoksa servisten) döndürür.
+
+    Dönen değer ``(secenekler, dusuk_veri_esigi)`` çiftidir. Önbellekteki
+    liste paylaşılan bir nesnedir; çağıranlar onu değiştirmemelidir.
+    """
+    key: CatalogKey = (seviye, marka, model, yil)
+    cached = _catalog_response_cache.get(key)
+    if cached is not None:
+        return cached
+
+    service = get_catalog_service()
+    options = _compute_catalog_options(service, seviye, marka, model, yil)
+    entry = (options, LOW_DATA_THRESHOLD)
+    _catalog_response_cache[key] = entry
+    return entry
+
+
+def clear_catalog_cache() -> None:
+    """Yanıt önbelleğini boşaltır (yalnızca testler/yeniden yükleme için)."""
+    _catalog_response_cache.clear()
+
+
+def warm_catalog_cache() -> None:
+    """Uygulama açılışında sık kullanılan katalog yanıtlarını önden ısıtır.
+
+    En azından marka listesi (ana sayfa/ilan filtresi/araç seçimi ilk çağrısı)
+    ve her markanın model listesi hazırlanır. Hata fırlatırsa (veri seti yok)
+    çağıran bunu yutmalıdır; servis ilk istekte tekrar dener.
+    """
+    get_catalog_options("marka")
+    service = get_catalog_service()
+    for item in service.brands():
+        brand = str(item["ad"])
+        get_catalog_options("model", brand)
+    logger.info("Katalog yanıt önbelleği ısıtıldı: %d kayıt", len(_catalog_response_cache))

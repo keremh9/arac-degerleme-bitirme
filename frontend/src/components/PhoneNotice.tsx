@@ -7,12 +7,11 @@
 //
 // Şerit kapatılabilir; kapatma oturum boyunca hatırlanır (localStorage),
 // böylece her sayfa geçişinde yeniden belirmez. Kalıcı olarak tekrar açmak
-// için "Bilgilerimi Düzenle" penceresi her zaman erişilebilir.
+// için "Bilgilerimi Düzenle" sayfası (#/hesabim) her zaman erişilebilir.
 
 import { useCallback, useState } from 'react'
 
 import type { User } from '../api/types'
-import { ProfileModal } from './ProfileModal'
 
 const DISMISS_KEY = 'aracdeger.phoneBannerDismissed'
 
@@ -34,11 +33,12 @@ function rememberDismissed(): void {
 
 export interface PhoneNoticeProps {
   user: User | null
+  /** "Numara Ekle": #/hesabim tam sayfasına gider. */
+  onOpenProfile: () => void
 }
 
-export function PhoneNotice({ user }: PhoneNoticeProps) {
+export function PhoneNotice({ user, onOpenProfile }: PhoneNoticeProps) {
   const [dismissed, setDismissed] = useState(() => isDismissed())
-  const [profileOpen, setProfileOpen] = useState(false)
 
   const dismiss = useCallback(() => {
     rememberDismissed()
@@ -49,7 +49,6 @@ export function PhoneNotice({ user }: PhoneNoticeProps) {
   if (!user || user.phone || dismissed) return null
 
   return (
-    <>
       <div className="phone-notice" role="status">
         <span className="phone-notice-icon" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" focusable="false">
@@ -69,7 +68,7 @@ export function PhoneNotice({ user }: PhoneNoticeProps) {
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            onClick={() => setProfileOpen(true)}
+            onClick={onOpenProfile}
           >
             Numara Ekle
           </button>
@@ -83,10 +82,5 @@ export function PhoneNotice({ user }: PhoneNoticeProps) {
           </button>
         </div>
       </div>
-
-      {profileOpen ? (
-        <ProfileModal onClose={() => setProfileOpen(false)} onSaved={() => setProfileOpen(false)} />
-      ) : null}
-    </>
   )
 }

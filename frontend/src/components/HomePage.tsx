@@ -22,7 +22,7 @@ import { POPULAR_BRANDS } from '../lib/flow'
 import type { PopularBrand } from '../lib/flow'
 import { formatCount, formatNumber, formatPrice, formatPriceNumber } from '../lib/format'
 import { BrandLogo } from './BrandLogo'
-import { EmptyState, ErrorState, SectionHeading, SkeletonBlock } from './ui'
+import { EmptyState, ErrorState, SectionHeading } from './ui'
 
 // 5 bantlı örnek gösterge: medyan piyasa değerinin katları. Bantlar medyan
 // üzerinden tanımlanır, böylece piyasa verisi geldiğinde somut TL aralıkları
@@ -34,6 +34,11 @@ const BAND_DEFINITIONS = [
   { label: 'Ortalama Üstü', low: 1.15, high: 1.45, weight: 0.82 },
   { label: 'Yüksek', low: 1.45, high: 2.0, weight: 0.45 },
 ] as const
+
+// Hero bandı ilk karede API beklemeden çizilir: gerçek medyan değeri
+// (`GET /market-trends`) gelene kadar veri setinin tipik ikinci el medyanı
+// örnek ölçek olarak kullanılır. Değer gelince bantlar sessizce güncellenir.
+const DEFAULT_MEDIAN = 860_000
 
 export function HomePage({
   onStart,
@@ -75,13 +80,17 @@ export function HomePage({
 
   const brands = trends?.brand_count ?? 0
   const models = trends?.model_count ?? 0
-  const median = trends?.price.median ?? null
+  const liveMedian = trends?.price.median ?? null
+  const median = liveMedian ?? DEFAULT_MEDIAN
+  // Bandın gerçek piyasa medyanıyla mı yoksa varsayılan örnekle mi çizildiği.
+  const medianIsLive = liveMedian !== null
   // En çok ilanı olan marka: veri setindeki gerçek sayımdan gelir.
   const topBrand = trends?.top_brands[0] ?? null
 
-  // Bant aralıkları medyan üzerinden hesaplanır.
+  // Bant aralıkları medyan üzerinden hesaplanır. İlk karede varsayılan medyan
+  // kullanılır; gerçek rakam gelince aynı bantlar yeniden ölçeklenir.
   const bands = useMemo(() => {
-    const base = median ?? 0
+    const base = median
     return BAND_DEFINITIONS.map((band) => ({
       ...band,
       lowValue: base ? Math.round((base * band.low) / 1000) * 1000 : null,
@@ -130,42 +139,36 @@ export function HomePage({
               <span className="tag tag-ink">{selected.label}</span>
             </div>
 
-            {loading ? (
-              <SkeletonBlock label="Piyasa bandı yükleniyor" />
-            ) : median === null ? (
-              <p className="gauge-range">Piyasa verisi şu anda yüklenemedi.</p>
-            ) : (
-              <>
-                <p className="gauge-value num">
-                  {formatPriceNumber(selected.lowValue)} – {formatPriceNumber(selected.highValue)}
-                </p>
-                <p className="gauge-range">
-                  Türkiye medyanı {formatPrice(median)} · seçili bant aralığı
-                </p>
+            <p className="gauge-value num">
+              {formatPriceNumber(selected.lowValue)} – {formatPriceNumber(selected.highValue)}
+            </p>
+            <p className="gauge-range">
+              {medianIsLive
+                ? `Türkiye medyanı ${formatPrice(median)} · seçili bant aralığı`
+                : 'Örnek piyasa ölçeği · seçili bant aralığı'}
+            </p>
 
-                <div className="gauge-bands" role="group" aria-label="Fiyat bandı seçimi">
-                  {bands.map((band, index) => (
-                    <button
-                      key={band.label}
-                      type="button"
-                      className="gauge-band"
-                      aria-pressed={index === activeBand}
-                      onClick={() => setActiveBand(index)}
-                    >
-                      <span className="gauge-band-bar" aria-hidden="true">
-                        <span style={{ height: `${band.weight * 100}%` }} />
-                      </span>
-                      <span className="gauge-band-label">{band.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="gauge-foot">
-                  Bantlar Türkiye geneli medyan değer üzerinden örnek olarak
-                  ölçeklenmiştir. Kendi aracınız için gerçek tahmin, seçtiğiniz
-                  marka-model-yıl-kilometreye göre hesaplanır.
-                </p>
-              </>
-            )}
+            <div className="gauge-bands" role="group" aria-label="Fiyat bandı seçimi">
+              {bands.map((band, index) => (
+                <button
+                  key={band.label}
+                  type="button"
+                  className="gauge-band"
+                  aria-pressed={index === activeBand}
+                  onClick={() => setActiveBand(index)}
+                >
+                  <span className="gauge-band-bar" aria-hidden="true">
+                    <span style={{ height: `${band.weight * 100}%` }} />
+                  </span>
+                  <span className="gauge-band-label">{band.label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="gauge-foot">
+              Bantlar Türkiye geneli medyan değer üzerinden örnek olarak
+              ölçeklenmiştir. Kendi aracınız için gerçek tahmin, seçtiğiniz
+              marka-model-yıl-kilometreye göre hesaplanır.
+            </p>
           </div>
         </div>
       </section>

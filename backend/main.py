@@ -48,6 +48,17 @@ async def lifespan(app: FastAPI):
     finally:
         session.close()
 
+    # Katalog yanıt önbelleğini açılışta ısıt: marka listesi ve her markanın
+    # model listesi bellekte hazır olsun; ilk GET /api/catalog isteği disk/DB
+    # beklemeden dönsün. Veri seti yoksa servis ayakta kalır ve istek anında
+    # 503 döner.
+    try:
+        from backend.services.catalog import warm_catalog_cache
+
+        warm_catalog_cache()
+    except Exception:  # noqa: BLE001
+        logger.warning("Katalog önbelleği açılışta ısıtılamadı; ilk istekte yüklenecek.")
+
     yield
 
 

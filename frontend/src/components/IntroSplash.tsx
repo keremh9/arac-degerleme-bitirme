@@ -1,18 +1,20 @@
-// Açılış animasyonu: koyu perde → ortada bulanık logo → Navbar'daki yerine süzülme.
+// Açılış animasyonu: koyu perde → iki logoyu parça ("Araç" + turuncu "Değer")
+// ortada birleşir → okuma duraklaması → Navbar'daki yerine süzülme.
 //
 // Oturum başına yalnızca bir kez oynatılır (`sessionStorage`, anahtar
 // `introPlayed`). `prefers-reduced-motion: reduce` açıksa hiç oynatılmaz;
 // `IntroGate` kararı ilk render'da verir, böylece perde bir kare bile boyanmaz.
 //
 // Zaman çizelgesi:
-//   0.00 – 0.80 sn  logo odakta: saydam + blur(14px) + scale 1.12 → net, scale 1
-//   0.80 – 0.94 sn  kısa duraklama
-//   0.94 – 1.55 sn  perde saydamlaşır; logo küçülüp Navbar'daki yerine süzülür
+//   0.00 – 0.90 sn  sol parça ("Araç") soldan, sağ parça (turuncu "Değer" pill'i)
+//                   sağdan süzülür; tam ortada boşluksuz birleşir
+//   0.90 – 1.60 sn  duraklama: birleşmiş logo net biçimde ortada bekler (~0.7 sn)
+//   1.60 – 2.50 sn  perde saydamlaşır; kapsayıcı küçülüp Navbar'daki yerine süzülür
 //
-// Logo kaynağı: `logo-dark.png` — beyaz "Araç" + turuncu "Değer". Koyu lacivert
-// perde üzerinde yalnızca bu varyant okunur (aydınlık temadaki `logo.png`'nin
-// koyu "Araç" harfleri perdede kaybolur). Perde kalkıp logo Navbar'a oturunca
-// splash sökülür ve Navbar kendi temasına uygun logosunu gösterir.
+// Logo kaynağı: `logo-dark.png` — beyaz "Araç" + turuncu "Değer". Tek görsel
+// CSS `clip-path` ile ikiye bölünür (aynı görselin iki kopyası); böylece logo
+// fontu ve turuncu pill birebir korunur. Bölme çizgisi "Araç" ile "Değer"
+// arasındaki (görselde 640px genişliğin 277. pikselindeki) boşluğa denk gelir.
 //
 // Ölçü: iki logo da 640×213'tür ve aynı saydam kenar payına sahiptir; bu yüzden
 // aynı oranla ölçeklenen iki kutunun **kutu merkezleri** çakıştığında görünen
@@ -34,13 +36,23 @@ const CURTAIN_COLOR = '#0B1220'
 /** Logo dosyasının en-boy oranı (640×213). */
 const LOGO_RATIO = 640 / 213
 
+/** Bölme çizgisi: "Araç" ile turuncu "Değer" pill'i arasındaki boşluk (277 / 640). */
+const SPLIT_RATIO = 277 / 640
+
+/** Sol parça: 0 → %43,3 görünür. Sağ parça: %43,3 → %100 görünür. */
+const CLIP_LEFT = `inset(0 ${((1 - SPLIT_RATIO) * 100).toFixed(3)}% 0 0)`
+const CLIP_RIGHT = `inset(0 0 0 ${(SPLIT_RATIO * 100).toFixed(3)}%)`
+
+/** Parçaların yaklaşma mesafesi (px). */
+const APPROACH_X = 48
+
 /** Cubic-bezier(0.22, 1, 0.36, 1) — sakin çıkış eğrisi. */
 const EASE_SOFT: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 // Zaman çizelgesi (saniye).
-const T_FOCUS = 0.8 // logo netleşir ve normal boyutuna oturur
-const T_FLY = 0.94 // kısa duraklama biter; süzülme + perde fade-out başlar
-const T_END = 1.55 // logo yerinde, perde tamamen saydam
+const T_MERGE = 0.9 // parçalar birleşti, logo net ve hareketsiz
+const T_FLY = 1.6 // duraklama biter (~0.7 sn); süzülme + perde fade-out başlar
+const T_END = 2.5 // logo yerinde, perde tamamen saydam
 
 /** Devir payı: Navbar logosu bir kare önce görünür, sonra splash sökülür. */
 const FRAME_MS = 16
@@ -113,7 +125,9 @@ interface IntroSplashProps {
 }
 
 function IntroSplash({ onDone }: IntroSplashProps) {
-  const imgRef = useRef<HTMLImageElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const leftRef = useRef<HTMLImageElement>(null)
+  const rightRef = useRef<HTMLImageElement>(null)
   const curtainRef = useRef<HTMLDivElement>(null)
 
   // Logo, ekranın tam ortasında başlar: genişlik ekranın %62'si (en fazla 360px).
@@ -126,9 +140,11 @@ function IntroSplash({ onDone }: IntroSplashProps) {
   }, [])
 
   useLayoutEffect(() => {
-    const img = imgRef.current
+    const wrap = wrapRef.current
+    const left = leftRef.current
+    const right = rightRef.current
     const curtain = curtainRef.current
-    if (!img || !curtain) {
+    if (!wrap || !left || !right || !curtain) {
       onDone()
       return undefined
     }
@@ -154,22 +170,25 @@ function IntroSplash({ onDone }: IntroSplashProps) {
       return control
     }
 
-    // 1) Logo odağı (0.0 → 0.8 sn): bulanık ve saydam başlar, yumuşakça
-    //    netleşir; hafif büyük (1.12) hâlinden normal boyutuna oturur.
+    // 1) Yaklaşma & birleşme (0.0 → 0.9 sn): sol parça soldan, sağ parça
+    //    sağdan süzülür; tam ortada boşluksuz birleşir (yaylanma yok).
     track(
       animateFx(
-        img,
-        {
-          opacity: [0, 1],
-          filter: ['blur(14px)', 'blur(0px)'],
-          scale: [1.12, 1],
-        },
-        { duration: T_FOCUS, ease: EASE_SOFT },
+        left,
+        { opacity: [0, 1], x: [-APPROACH_X, 0] },
+        { duration: T_MERGE, ease: EASE_SOFT },
+      ),
+    )
+    track(
+      animateFx(
+        right,
+        { opacity: [0, 1], x: [APPROACH_X, 0] },
+        { duration: T_MERGE, ease: EASE_SOFT },
       ),
     )
 
-    // 2) Navbar geçişi (0.94 → 1.55 sn): kısa duraklamadan sonra logo, kutu
-    //    merkezleri çakışacak şekilde kayar ve Navbar ölçüsüne küçülür;
+    // 2) Navbar geçişi (1.6 → 2.5 sn): ~0.7 sn'lik duraklamadan sonra kapsayıcı,
+    //    kutu merkezleri çakışacak şekilde kayar ve Navbar ölçüsüne küçülür;
     //    aynı anda perde saydamlaşır. İkisi de aynı sakin eğriyle hedefe
     //    oturur (yaylanma yok).
     timers.push(
@@ -180,12 +199,12 @@ function IntroSplash({ onDone }: IntroSplashProps) {
         const targetScale = target.height / startBox.height
         track(
           animateFx(
-            img,
+            wrap,
             { x: [0, dx], y: [0, dy], scale: [1, targetScale] },
             { duration: T_END - T_FLY, ease: EASE_SOFT },
           ),
         )
-        track(animateFx(curtain, { opacity: 0 }, { duration: T_END - T_FLY, ease: 'easeInOut' }))
+        track(animateFx(curtain, { opacity: 0 }, { duration: T_END - T_FLY, ease: EASE_SOFT }))
       }, T_FLY * 1000),
     )
 
@@ -214,24 +233,46 @@ function IntroSplash({ onDone }: IntroSplashProps) {
       {/* Perde: koyu lacivert düz zemin; süzülme sırasında saydamlaşır. */}
       <div ref={curtainRef} className="intro-curtain" style={{ background: CURTAIN_COLOR }} />
 
-      {/* Logo: ekranın ortasında hafif büyük ve bulanık başlar. */}
-      <img
-        ref={imgRef}
-        className="intro-logo"
-        src={logoDarkUrl}
-        alt=""
-        draggable={false}
+      {/* Kapsayıcı: ekranın ortasında iki parçayı taşır, sonra Navbar'a süzülür. */}
+      <div
+        ref={wrapRef}
+        className="intro-logo-wrap"
         style={{
           left: startBox.left,
           top: startBox.top,
           width: startBox.width,
           height: startBox.height,
-          // İlk kare: animasyon başlayana dek görünmez, bulanık ve hafif büyük.
-          opacity: 0,
-          filter: 'blur(14px)',
-          transform: 'scale(1.12)',
+          willChange: 'transform',
         }}
-      />
+      >
+        {/* Sol parça: "Araç" — soldan merkeze süzülür. */}
+        <img
+          ref={leftRef}
+          className="intro-logo"
+          src={logoDarkUrl}
+          alt=""
+          draggable={false}
+          style={{
+            clipPath: CLIP_LEFT,
+            // İlk kare: animasyon başlayana dek görünmez ve sol dışarıda.
+            opacity: 0,
+            transform: `translateX(-${APPROACH_X}px)`,
+          }}
+        />
+        {/* Sağ parça: turuncu "Değer" pill'i — sağdan merkeze süzülür. */}
+        <img
+          ref={rightRef}
+          className="intro-logo"
+          src={logoDarkUrl}
+          alt=""
+          draggable={false}
+          style={{
+            clipPath: CLIP_RIGHT,
+            opacity: 0,
+            transform: `translateX(${APPROACH_X}px)`,
+          }}
+        />
+      </div>
     </div>
   )
 }

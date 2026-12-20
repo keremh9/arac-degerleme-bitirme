@@ -10,6 +10,7 @@
 //   ilan-ver → İlan oluşturma akışı (giriş zorunlu)
 //   ilan-detay → Tek ilanın tam sayfa detayı (#/ilan/<id>)
 //   kaydedilenler → Kullanıcının kaydettiği ilanlar (giriş zorunlu)
+//   hesabim  → Hesabım / Bilgilerimi Düzenle tam sayfası (giriş zorunlu)
 //   yonetim  → Üye & Galeri Yönetimi tam sayfası (yalnızca yönetici)
 //
 // Değerleme seçimleri uygulama durumunda tutulur, adres çubuğuna hash olarak
@@ -28,6 +29,7 @@ export type Step =
   | 'ilan-ver'
   | 'ilan-detay'
   | 'kaydedilenler'
+  | 'hesabim'
   | 'yonetim'
 
 export const STEPS: Step[] = [
@@ -39,6 +41,7 @@ export const STEPS: Step[] = [
   'ilan-ver',
   'ilan-detay',
   'kaydedilenler',
+  'hesabim',
   'yonetim',
 ]
 
