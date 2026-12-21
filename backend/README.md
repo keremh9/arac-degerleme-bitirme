@@ -14,7 +14,7 @@ yükleme ve favori işlemleri `Authorization: Bearer <JWT>` başlığı ister.
 | `main.py` | Uygulama fabrikası; router'ları birleştirir, `/health` ve `/` tanımlar, açılışta tabloları oluşturur, `/uploads` statik yolunu bağlar |
 | `config.py` | Tüm ayarların tek kaynağı (`Settings`). Ortam değişkenlerinden okunur; varsayılanlar bilinçli olarak yalnızca geliştirme içindir |
 | `schemas.py` | Pydantic v2 istek/yanıt modelleri (araç girdisi, kimlik doğrulama, ilan ve servis yanıtları) |
-| `security.py` | PBKDF2 parola hashleme/doğrulama, JWT üretimi ve çözümü, Google `id_token` doğrulaması |
+| `security.py` | PBKDF2 parola hashleme/doğrulama, JWT üretimi ve çözümü, Google `access_token` doğrulaması (`userinfo`) |
 | `dependencies.py` | FastAPI bağımlılıkları: veritabanı oturumu, zorunlu (`CurrentUser`) ve opsiyonel kimlik |
 | `routers/` | API uç noktaları (aşağıda) |
 | `services/` | İş mantığı katmanı (aşağıda) |

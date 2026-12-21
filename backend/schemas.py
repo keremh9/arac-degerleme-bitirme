@@ -210,9 +210,15 @@ class LoginRequest(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
+    """``POST /auth/google``: Google OAuth erişim belirteci (veya demo belirteci)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    id_token: str = Field(min_length=1, description="Google ID token (veya geliştirme demo belirteci)")
+    access_token: str = Field(
+        min_length=1,
+        max_length=4096,
+        description="Google OAuth 2.0 access_token (veya geliştirme demo belirteci)",
+    )
 
 
 class VerifyEmailRequest(BaseModel):

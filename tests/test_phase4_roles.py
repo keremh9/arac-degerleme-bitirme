@@ -283,7 +283,7 @@ def test_super_admin_promoted_on_google_login(client):
 
     response = client.post(
         "/auth/google",
-        json={"id_token": "demo:kurucu@example.com:Kurucu Yönetici"},
+        json={"access_token": "demo:kurucu@example.com:Kurucu Yönetici"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["user"]["role"] == "admin"

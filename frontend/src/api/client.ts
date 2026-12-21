@@ -407,8 +407,12 @@ export const authApi = {
   login: (body: LoginBody) =>
     request<TokenResponse>('/auth/login', { method: 'POST', body }),
 
-  google: (idToken: string) =>
-    request<TokenResponse>('/auth/google', { method: 'POST', body: { id_token: idToken } }),
+  /** Google OAuth `access_token` ile giriş / üye ol (sunucu userinfo'dan doğrular). */
+  google: (accessToken: string) =>
+    request<TokenResponse>('/auth/google', {
+      method: 'POST',
+      body: { access_token: accessToken },
+    }),
 
   me: (signal?: AbortSignal) => request<User>('/auth/me', { signal }),
 

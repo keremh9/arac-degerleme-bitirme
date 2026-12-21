@@ -23,6 +23,10 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ["ENVIRONMENT"] = "development"
 os.environ["ALLOW_GOOGLE_DEMO"] = "true"
 os.environ["JWT_SECRET_KEY"] = "test-anahtari"
+# Kök `.env` içindeki gerçek GOOGLE_CLIENT_ID testlere sızmasın: boşaltılınca
+# demo Google akışı (`demo:<e-posta>`) devreye girer, ağ çağrısı yapılmaz.
+# (Diğer modüller de aynı satırı taşır; modül tek başına da çalışabilsin diye.)
+os.environ["GOOGLE_CLIENT_ID"] = ""
 
 from fastapi.testclient import TestClient
 
@@ -271,7 +275,7 @@ def test_password_is_hashed_not_stored_plain(client, member):
 
 def test_google_demo_login_creates_account(client):
     response = client.post(
-        "/auth/google", json={"id_token": "demo:google@example.com:Google Kullanıcı"}
+        "/auth/google", json={"access_token": "demo:google@example.com:Google Kullanıcı"}
     )
     assert response.status_code == 200
     assert response.json()["user"]["email"] == "google@example.com"
@@ -280,14 +284,110 @@ def test_google_demo_login_creates_account(client):
 
 
 def test_google_demo_login_is_idempotent(client):
-    first = client.post("/auth/google", json={"id_token": "demo:ayni@example.com"})
-    second = client.post("/auth/google", json={"id_token": "demo:ayni@example.com"})
+    first = client.post("/auth/google", json={"access_token": "demo:ayni@example.com"})
+    second = client.post("/auth/google", json={"access_token": "demo:ayni@example.com"})
     assert first.status_code == second.status_code == 200
     assert first.json()["user"]["id"] == second.json()["user"]["id"]
 
 
 def test_google_rejects_malformed_demo_token(client):
-    assert client.post("/auth/google", json={"id_token": "bozuk-belirtec"}).status_code == 401
+    assert client.post("/auth/google", json={"access_token": "bozuk-belirtec"}).status_code == 401
+
+
+def test_google_requires_access_token_field(client):
+    """Gövdede `access_token` yoksa (ya da eski `id_token` gönderilirse) 422."""
+    assert client.post("/auth/google", json={}).status_code == 422
+    assert client.post("/auth/google", json={"id_token": "x"}).status_code == 422
+
+
+class _FakeGoogleResponse:
+    def __init__(self, status_code: int, payload=None):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError("geçersiz JSON")
+        return self._payload
+
+
+def _configure_real_google(monkeypatch, fake_get):
+    """`GOOGLE_CLIENT_ID` tanımlıymış gibi gerçek doğrulama yolunu açar ve
+    Google'a giden `requests.get` çağrısını sahte yanıtla değiştirir."""
+    from backend import security
+
+    real_settings = get_settings()
+    fake_settings = real_settings.model_copy(update={"google_client_id": "test-client-id"})
+    monkeypatch.setattr(security, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr("requests.get", fake_get)
+
+
+def test_google_access_token_verified_via_userinfo(client, monkeypatch):
+    """Erişim belirteci Google userinfo'da doğrulanır ve hesap açılır/giriş yapar."""
+    calls: list[tuple[str, dict]] = []
+
+    def fake_get(url, headers=None, timeout=None):
+        calls.append((url, headers or {}))
+        return _FakeGoogleResponse(
+            200,
+            {
+                "sub": "google-sub-42",
+                "email": "gercek.google@example.com",
+                "email_verified": True,
+                "name": "Gerçek Google",
+            },
+        )
+
+    _configure_real_google(monkeypatch, fake_get)
+
+    response = client.post("/auth/google", json={"access_token": "ya29.gercek-belirtec"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["user"]["email"] == "gercek.google@example.com"
+    assert body["user"]["full_name"] == "Gerçek Google"
+    assert body["user"]["email_verified"] is True
+
+    # İstek doğru adrese, Bearer başlığıyla gitti.
+    assert calls == [
+        (
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            {"Authorization": "Bearer ya29.gercek-belirtec"},
+        )
+    ]
+
+    # Aynı `sub` ile ikinci giriş aynı hesaba bağlanır (yeni kayıt açılmaz).
+    assert client.post(
+        "/auth/google", json={"access_token": "ya29.yeni-belirtec"}
+    ).json()["user"]["id"] == body["user"]["id"]
+
+
+def test_google_userinfo_401_returns_401(client, monkeypatch):
+    """Google belirteci reddederse (401) bizim uç noktamız da 401 döner."""
+    _configure_real_google(
+        monkeypatch, lambda *args, **kwargs: _FakeGoogleResponse(401, {"error": "invalid_token"})
+    )
+    response = client.post("/auth/google", json={"access_token": "ya29.suresi-dolmus"})
+    assert response.status_code == 401
+
+
+def test_google_userinfo_unverified_email_rejected(client, monkeypatch):
+    _configure_real_google(
+        monkeypatch,
+        lambda *args, **kwargs: _FakeGoogleResponse(
+            200, {"sub": "sub-x", "email": "dogrulanmamis@example.com", "email_verified": False}
+        ),
+    )
+    response = client.post("/auth/google", json={"access_token": "ya29.t"})
+    assert response.status_code == 401
+
+
+def test_google_userinfo_network_error_returns_401(client, monkeypatch):
+    def failing_get(*args, **kwargs):
+        raise ConnectionError("ağ yok")
+
+    _configure_real_google(monkeypatch, failing_get)
+    response = client.post("/auth/google", json={"access_token": "ya29.t"})
+    assert response.status_code == 401
 
 
 # ---------------------------------------------------------------------------

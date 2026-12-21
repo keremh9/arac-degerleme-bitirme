@@ -96,17 +96,28 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
 
 
 # ---------------------------------------------------------------------------
-# Google ID token
+# Google erişim belirteci (OAuth 2.0 access_token)
 # ---------------------------------------------------------------------------
+# Ön yüz Google Identity Services'in token modeliyle (`initTokenClient`,
+# popup akışı) bir OAuth erişim belirteci alır ve `/auth/google`'a gönderir.
+# Erişim belirteci JWT değildir; imzası istemcide doğrulanamaz. Tek doğru
+# doğrulama, belirtecin Google'a sorulmasıdır: `userinfo` uç noktası geçerli
+# belirteç için hesabın `sub`, `email`, `email_verified` ve `name` alanlarını
+# döner, geçersiz/süresi dolmuş belirteçte 401 verir.
+GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+GOOGLE_TIMEOUT_SECONDS = 10
+
+
 class GoogleAuthError(Exception):
     """Google token doğrulaması başarısız olduğunda fırlatılır."""
 
 
-def verify_google_id_token(token: str) -> dict[str, Any]:
-    """Google ID token'ını doğrular ve kullanıcı bilgilerini döndürür.
+def verify_google_access_token(token: str) -> dict[str, Any]:
+    """Google OAuth erişim belirtecini doğrular ve kullanıcı bilgilerini döndürür.
 
-    ``GOOGLE_CLIENT_ID`` tanımlıysa **gerçek** doğrulama yapılır: imza,
-    verici (issuer), hedef kitle (audience) ve süre kontrol edilir.
+    ``GOOGLE_CLIENT_ID`` tanımlıysa belirteç Google'ın ``userinfo`` uç noktasına
+    ``Authorization: Bearer`` başlığıyla sorulur; dönen kimlik e-posta, ``sub``
+    ve ad alanlarına indirgenir.
 
     Tanımlı değilse yalnızca geliştirme/demo ortamında izin verilen bir akış
     devreye girer: token, ``demo:<email>[:<ad>]`` biçiminde bir metin olarak
@@ -119,14 +130,30 @@ def verify_google_id_token(token: str) -> dict[str, Any]:
         return _demo_google_identity(token)
 
     try:
-        from google.auth.transport import requests as google_requests
-        from google.oauth2 import id_token as google_id_token
+        import requests
 
-        claims = google_id_token.verify_oauth2_token(
-            token, google_requests.Request(), settings.google_client_id
+        response = requests.get(
+            GOOGLE_USERINFO_URL,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=GOOGLE_TIMEOUT_SECONDS,
         )
-    except Exception as error:  # google-auth kendi hata tiplerini kullanır
+    except Exception as error:  # ağ hatası, zaman aşımı, DNS...
+        logger.warning("Google userinfo isteği başarısız: %s", error)
         raise GoogleAuthError("Google kimlik belirteci doğrulanamadı.") from error
+
+    if response.status_code == 401:
+        raise GoogleAuthError("Google erişim belirteci geçersiz veya süresi dolmuş.")
+    if response.status_code != 200:
+        logger.warning("Google userinfo beklenmeyen yanıt: %s", response.status_code)
+        raise GoogleAuthError("Google kimlik belirteci doğrulanamadı.")
+
+    try:
+        claims = response.json()
+    except ValueError as error:
+        raise GoogleAuthError("Google kimlik belirteci doğrulanamadı.") from error
+
+    if not isinstance(claims, dict):
+        raise GoogleAuthError("Google kimlik belirteci doğrulanamadı.")
 
     if not claims.get("email_verified", False):
         raise GoogleAuthError("Google hesabının e-posta adresi doğrulanmamış.")
@@ -138,8 +165,8 @@ def verify_google_id_token(token: str) -> dict[str, Any]:
         raise GoogleAuthError("Google belirtecinde kullanıcı kimliği yok.")
 
     return {
-        "sub": claims["sub"],
-        "email": claims["email"],
+        "sub": str(claims["sub"]),
+        "email": str(claims["email"]),
         "name": claims.get("name"),
     }
 

@@ -58,8 +58,8 @@ export interface SessionValue {
   verifyEmail: (email: string, code: string) => Promise<User>
   /** Yeni doğrulama kodu ister (60 sn sunucu sınırı). */
   resendVerification: (email: string) => Promise<ResendVerificationResponse>
-  /** Google Identity Services'ten alınan `id_token` ile giriş/üye ol. */
-  loginWithGoogle: (idToken: string) => Promise<User>
+  /** Google Identity Services popup'ından alınan `access_token` ile giriş/üye ol. */
+  loginWithGoogle: (accessToken: string) => Promise<User>
   /** Ad soyad, telefon ve telefon iletişim izni güncellemesi. */
   updateProfile: (body: ProfileUpdateBody) => Promise<User>
   /**
@@ -129,7 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const loginWithGoogle = useCallback(
-    async (idToken: string) => applyToken(await authApi.google(idToken)),
+    async (accessToken: string) => applyToken(await authApi.google(accessToken)),
     [applyToken],
   )
 

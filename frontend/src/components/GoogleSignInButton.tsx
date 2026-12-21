@@ -6,19 +6,27 @@
 // `VITE_GOOGLE_CLIENT_ID` tanımsız) düğme **hiç gösterilmez** — kullanıcı
 // çalışmayan bir düğmeyle baş başa bırakılmaz, e-posta/şifre formu açık kalır.
 //
-// Tasarım × güvenilirlik:
-//   Görünen düğme bizim işaretlememizdir: resmî çok renkli Google "G" SVG'si +
-//   "Google ile Giriş Yap" metni. Tıklama ise Google'ın **kendi** çizdiği GIS
-//   düğmesine gider: o düğme tam boy, görünmez (`opacity: 0`) biçimde üstte
-//   durur. Böylece `id_token` gerçek GIS akışından gelir (elle üretilmiş bir
-//   kimlik belirteci asla kullanılmaz), görünüm ise ürün tasarımına uyar.
+// Akış (OAuth 2.0 token modeli, popup):
+//   1. Kullanıcı bizim kendi `<button>`'umuza tıklar (GoogleGlyph + metin).
+//   2. Tıklama işleyicisi `google.accounts.oauth2.initTokenClient` ile oluştu-
+//      rulmuş istemcinin `requestAccessToken()` metodunu çağırır; Google bir
+//      popup açar.
+//   3. Google kullanıcı izni sonrası bir `access_token` döndürür.
+//   4. Belirteç `POST /auth/google` uç noktasına gider; arka uç onu
+//      `https://www.googleapis.com/oauth2/v3/userinfo` üzerinden doğrular ve
+//      oturum başlar.
 //
-// Akış: GIS düğmesi tıklanır → Google bir `id_token` döndürür → belirteç
-// `POST /auth/google` uç noktasına gider → oturum başlar.
+// Bilinçli olarak **görünmez `opacity: 0` iframe katmanı kullanılmaz**: üst üste
+// bindirilmiş GIS düğmesi masaüstü tarayıcıların clickjacking korumasına
+// takılıyor ve köşelerde ölü tıklama alanı bırakıyordu. Tıklama doğrudan
+// bizim düğmemizin `onClick` işleyicisinde başlar.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client'
+
+/** İstenen kapsamlar: kimlik (sub) + doğrulanmış e-posta + ad. */
+const GOOGLE_SCOPE = 'openid email profile'
 
 /** Ortamdan okunan istemci kimliği; tanımsızsa Google girişi kapalıdır. */
 export const GOOGLE_CLIENT_ID = (
@@ -36,7 +44,7 @@ function loadGis(): Promise<void> {
       reject(new Error('Tarayıcı ortamı yok.'))
       return
     }
-    if (window.google?.accounts?.id) {
+    if (window.google?.accounts?.oauth2) {
       resolve()
       return
     }
@@ -66,39 +74,35 @@ function loadGis(): Promise<void> {
 }
 
 // --- GIS küresel tipleri (betik yüklendiğinde var olur) --------------------
-interface GoogleCredentialResponse {
-  credential?: string
+interface GoogleTokenResponse {
+  access_token?: string
+  error?: string
+  error_description?: string
 }
 
-interface GoogleIdentity {
-  initialize: (config: {
-    client_id: string
-    callback: (response: GoogleCredentialResponse) => void
-    ux_mode?: 'popup' | 'redirect'
-    auto_select?: boolean
-    cancel_on_tap_outside?: boolean
-  }) => void
-  renderButton: (
-    parent: HTMLElement,
-    options: {
-      type?: 'standard' | 'icon'
-      theme?: 'outline' | 'filled_blue' | 'filled_black'
-      size?: 'large' | 'medium' | 'small'
-      text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin'
-      shape?: 'rectangular' | 'pill' | 'circle' | 'square'
-      logo_alignment?: 'left' | 'center'
-      width?: number
-      locale?: string
-    },
-  ) => void
-  disableAutoSelect: () => void
+interface GoogleTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string }) => void
+}
+
+interface GoogleTokenClientConfig {
+  client_id: string
+  scope: string
+  callback: (response: GoogleTokenResponse) => void
+  error_callback?: (error: { type?: string; message?: string }) => void
+  ux_mode?: 'popup' | 'redirect'
+  prompt?: string
+  login_uri?: string
+}
+
+interface GoogleOAuth2 {
+  initTokenClient: (config: GoogleTokenClientConfig) => GoogleTokenClient
 }
 
 declare global {
   interface Window {
     google?: {
       accounts?: {
-        id?: GoogleIdentity
+        oauth2?: GoogleOAuth2
       }
     }
   }
@@ -140,16 +144,30 @@ export function GoogleGlyph({ size = 18 }: { size?: number }) {
 }
 
 export interface GoogleSignInButtonProps {
-  /** Google'dan dönen `id_token`. Çağıran taraf `/auth/google`'a gönderir. */
-  onCredential: (idToken: string) => void
+  /** Google'dan dönen OAuth `access_token`. Çağıran taraf `/auth/google`'a gönderir. */
+  onCredential: (accessToken: string) => void
+  /** Popup iptal/engellenme gibi durumlarda kullanıcıya gösterilecek mesaj. */
+  onError?: (message: string) => void
   /** İşlem sürerken (e-posta girişi de gönderiliyorken) tıklama engellenir. */
   disabled?: boolean
 }
 
-export function GoogleSignInButton({ onCredential, disabled = false }: GoogleSignInButtonProps) {
-  const holder = useRef<HTMLDivElement | null>(null)
+export function GoogleSignInButton({
+  onCredential,
+  onError,
+  disabled = false,
+}: GoogleSignInButtonProps) {
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
+  const tokenClientRef = useRef<GoogleTokenClient | null>(null)
+  const [requesting, setRequesting] = useState(false)
+
+  // Geri çağırmalar her render'da yenilenir; token istemcisi bir kez kurulur
+  // ama en güncel işleyicileri görmelidir.
+  const credentialRef = useRef(onCredential)
+  credentialRef.current = onCredential
+  const errorRef = useRef(onError)
+  errorRef.current = onError
 
   // Yapılandırma eksikse tanılama bilgisi bırakılır; düğme çizilmez.
   useEffect(() => {
@@ -159,11 +177,6 @@ export function GoogleSignInButton({ onCredential, disabled = false }: GoogleSig
       )
     }
   }, [])
-
-  // Geri çağırma her render'da yenilenir; GIS initialize bir kez yapılır ama
-  // en güncel işleyiciyi görmelidir.
-  const credentialRef = useRef(onCredential)
-  credentialRef.current = onCredential
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) {
@@ -175,35 +188,39 @@ export function GoogleSignInButton({ onCredential, disabled = false }: GoogleSig
     loadGis()
       .then(() => {
         if (cancelled) return
-        const identity = window.google?.accounts?.id
-        const parent = holder.current
-        if (!identity || !parent) {
+        const oauth2 = window.google?.accounts?.oauth2
+        if (!oauth2) {
           setFailed(true)
           return
         }
 
-        identity.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          callback: (response) => {
-            if (response.credential) credentialRef.current(response.credential)
-          },
+        tokenClientRef.current = oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID as string,
+          scope: GOOGLE_SCOPE,
           ux_mode: 'popup',
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        })
-
-        // Google'ın kendi düğmesi görünmez katman olarak çizilir: Genişlik
-        // sabit ve yeterli (200 px alt sınırı), yükseklik `large` = 40 px.
-        parent.replaceChildren()
-        identity.renderButton(parent, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          logo_alignment: 'left',
-          locale: 'tr',
-          width: 340,
+          callback: (response) => {
+            setRequesting(false)
+            if (response.access_token) {
+              credentialRef.current(response.access_token)
+              return
+            }
+            errorRef.current?.(
+              response.error_description ||
+                'Google girişi tamamlanamadı. Lütfen yeniden deneyin.',
+            )
+          },
+          error_callback: (error) => {
+            setRequesting(false)
+            // Kullanıcı popup'ı kendisi kapattıysa hata şeridi göstermeye gerek yok.
+            if (error?.type === 'popup_closed') return
+            if (error?.type === 'popup_failed_to_open') {
+              errorRef.current?.(
+                'Google giriş penceresi açılamadı. Tarayıcınızın açılır pencere izinini kontrol edin.',
+              )
+              return
+            }
+            errorRef.current?.('Google ile giriş yapılamadı. Lütfen yeniden deneyin.')
+          },
         })
         setReady(true)
       })
@@ -218,26 +235,34 @@ export function GoogleSignInButton({ onCredential, disabled = false }: GoogleSig
     }
   }, [])
 
+  const handleClick = useCallback(() => {
+    const client = tokenClientRef.current
+    if (!client || disabled || requesting) return
+    setRequesting(true)
+    // `select_account`: her girişte hesap seçimi gösterilir; kullanıcı
+    // yanlışlıkla başka bir oturumla giriş yapmaz.
+    client.requestAccessToken({ prompt: 'select_account' })
+  }, [disabled, requesting])
+
   // Yapılandırma yoksa veya betik yüklenemezse düğme hiç çizilmez.
   if (failed) return null
 
   return (
-    <div className="google-signin" data-ready={ready ? 'true' : 'false'}>
-      {/* Görünen yüz: tasarım dilimize uygun, resmî G logolu düğme. */}
-      <span className="google-signin-face" aria-hidden="true">
-        <GoogleGlyph />
-        <span>Google ile Giriş Yap</span>
+    <button
+      type="button"
+      className="google-signin"
+      onClick={handleClick}
+      disabled={disabled || !ready || requesting}
+      aria-busy={!ready || requesting}
+    >
+      <GoogleGlyph />
+      <span>
+        {!ready
+          ? 'Google yükleniyor…'
+          : requesting
+            ? 'Google bekleniyor…'
+            : 'Google ile Giriş Yap'}
       </span>
-
-      {/* Gerçek tıklama katmanı: GIS'in çizdiği düğme, saydam, tam boy. */}
-      <div
-        className="google-signin-hit"
-        ref={holder}
-        data-disabled={disabled ? 'true' : 'false'}
-        aria-busy={!ready}
-      />
-
-      {!ready ? <span className="google-signin-loading">Google yükleniyor…</span> : null}
-    </div>
+    </button>
   )
 }

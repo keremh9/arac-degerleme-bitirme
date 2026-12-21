@@ -257,13 +257,13 @@ export function AuthModal({
     }
   }
 
-  /** Google'dan dönen `id_token` ile oturum açar. */
-  const handleGoogle = async (idToken: string) => {
+  /** Google'dan dönen OAuth `access_token` ile oturum açar. */
+  const handleGoogle = async (accessToken: string) => {
     if (submitting) return
     setSubmitting(true)
     setError(null)
     try {
-      await loginWithGoogle(idToken)
+      await loginWithGoogle(accessToken)
       onSuccess()
     } catch (caught) {
       setError(
@@ -614,7 +614,11 @@ export function AuthModal({
             <span>veya</span>
           </div>
 
-          <GoogleSignInButton onCredential={handleGoogle} disabled={submitting} />
+          <GoogleSignInButton
+            onCredential={handleGoogle}
+            onError={setError}
+            disabled={submitting}
+          />
 
           <p className="auth-switch">
             {mode === 'login' ? (

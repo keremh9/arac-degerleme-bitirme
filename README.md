@@ -64,7 +64,7 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
 
 ### Üyelik ve İlan
 
-- **Üyelik sistemi** — e-posta/şifre (PBKDF2 ile hash) **ve** Google OAuth (`id_token`);
+- **Üyelik sistemi** — e-posta/şifre (PBKDF2 ile hash) **ve** Google OAuth (`access_token`, popup akışı, sunucuda `userinfo` ile doğrulanır);
   aynı kişi iki yolla da giriş yapabilir. JWT `localStorage`'da saklanır.
 - **E-posta doğrulama kodu (OTP)** — e-posta/şifre ile üye olan kullanıcıya 6 haneli, 10 dakika
   geçerli, tek kullanımlık kod gönderilir; kod `PBKDF2` ile hash'lenir, 5 hatalı denemeden sonra
@@ -150,7 +150,7 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
 | Katman | Teknolojiler |
 |---|---|
 | **Makine öğrenmesi** | Python 3.11+, LightGBM 4.x, scikit-learn 1.7, SHAP 0.46, pandas, numpy (1.26.4), joblib |
-| **Backend** | FastAPI 0.128, Uvicorn 0.31, Pydantic v2, SQLAlchemy 2.0 (SQLite), PyJWT, google-auth, httpx |
+| **Backend** | FastAPI 0.128, Uvicorn 0.31, Pydantic v2, SQLAlchemy 2.0 (SQLite), PyJWT, requests, httpx |
 | **Frontend** | React 18.3, TypeScript 5.6 (strict), Vite 5.4, `@fontsource-variable/inter`, `simple-icons` 14.5 |
 | **Test / doğrulama** | pytest 8 (135 test), httpx TestClient, Playwright (tarayıcı doğrulaması), `tsc -b --noEmit` |
 
@@ -272,7 +272,7 @@ arac-degerleme-bitirme/
 │           ├── LegalModal.tsx         KVKK · Gizlilik Politikası · Kullanım Koşulları penceresi
 │           ├── ProfileModal.tsx       Bilgilerimi düzenle (telefon + izin)
 │           ├── PhoneNotice.tsx        Telefon ekleme uyarı şeridi
-│           ├── GoogleSignInButton.tsx Resmî Google "G" düğmesi
+│           ├── GoogleSignInButton.tsx "Google ile Giriş Yap" düğmesi (GIS token popup akışı)
 │           ├── Modal.tsx              Erişilebilir ortak pencere (ESC, odak tuzağı)
 │           ├── BrandLogo.tsx          simple-icons marka amblemleri
 │           ├── Footer.tsx             Kaynak ve yasal bilgilendirme
@@ -397,7 +397,7 @@ LightGBM üretim modeli olarak korundu.
 | `POST` | `/auth/verify-email` | 6 haneli e-posta doğrulama kodu ile hesabı etkinleştirir; JWT döner | — |
 | `POST` | `/auth/resend-verification` | Doğrulama kodunu yeniden gönderir (60 sn bekleme) | — |
 | `POST` | `/auth/login` | Giriş; JWT döner (doğrulanmamış hesap 403 + `X-Auth-Status: email_not_verified`) | — |
-| `POST` | `/auth/google` | Google ID token ile giriş / üye ol | — |
+| `POST` | `/auth/google` | Google OAuth `access_token` ile giriş / üye ol (sunucu `userinfo` ile doğrular) | — |
 | `GET` | `/auth/me` | Oturum sahibinin bilgileri | JWT |
 | `PATCH` | `/auth/me` | Ad soyad, telefon, iletişim izni ve (galeri/yönetici için) galeri adresi güncelleme | JWT |
 | `GET` | `/listings` | İlan listesi (`?mine=true` → kendi ilanları; ayrıca `brand`, `model`, `package`, `dealer`, `min_price`, `max_price`, `min_year`, `max_year`, `min_km`, `max_km`, `damage=clear\|recorded`, `only_dealers=true`, `sort=newest\|price_asc\|price_desc\|km_asc`) | Herkese açık |
@@ -515,9 +515,10 @@ npm run preview    # derlemeyi yerel olarak sunar
 
 ### Ortam Değişkenleri (isteğe bağlı)
 
-Google ile giriş **iki** ortam değişkeni ister: biri arka uçta `id_token` doğrulaması, diğeri
-arayüzde Google Identity Services düğmesi için. İkisinde de **aynı** OAuth istemci kimliği
-kullanılır.
+Google ile giriş **iki** ortam değişkeni ister: biri arka uçta erişim belirtecinin
+`https://www.googleapis.com/oauth2/v3/userinfo` üzerinden doğrulanması, diğeri arayüzde Google
+Identity Services token popup'ı (`initTokenClient`) için. İkisinde de **aynı** OAuth istemci
+kimliği kullanılır.
 
 **Proje kökünde `.env`** (arka uç):
 
@@ -526,8 +527,8 @@ ENVIRONMENT=development
 DEBUG=true
 DATABASE_URL=sqlite:///./arac_degerleme.db
 JWT_SECRET_KEY=<uretimde-mutlaka-degistirilmeli>
-# Google ID token doğrulaması. Boşsa yalnızca development ortamında
-# `demo:<e-posta>[:<ad>]` biçimindeki geliştirme belirteçleri kabul edilir.
+# Google erişim belirteci doğrulaması (userinfo uç noktası). Boşsa yalnızca
+# development ortamında `demo:<e-posta>[:<ad>]` biçimindeki belirteçler kabul edilir.
 GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
 ```
 

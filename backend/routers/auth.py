@@ -40,7 +40,7 @@ from backend.security import (
     GoogleAuthError,
     create_access_token,
     hash_password,
-    verify_google_id_token,
+    verify_google_access_token,
     verify_password,
 )
 from backend.services import email_sender, email_verification, roles
@@ -307,14 +307,15 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
 
 @router.post("/google", response_model=TokenResponse)
 def google_login(payload: GoogleLoginRequest, db: DbSession) -> TokenResponse:
-    """Google ID token'ı ile giriş yapar; hesap yoksa oluşturur.
+    """Google OAuth erişim belirteci ile giriş yapar; hesap yoksa oluşturur.
 
-    ``GOOGLE_CLIENT_ID`` tanımlıysa gerçek token doğrulaması yapılır. Tanımlı
-    değilse yalnızca geliştirme ortamında ``demo:<e-posta>[:<ad>]`` biçimindeki
-    belirteç kabul edilir.
+    ``GOOGLE_CLIENT_ID`` tanımlıysa belirteç Google'ın ``userinfo`` uç noktasına
+    sorularak doğrulanır (bkz. ``verify_google_access_token``). Tanımlı değilse
+    yalnızca geliştirme ortamında ``demo:<e-posta>[:<ad>]`` biçimindeki belirteç
+    kabul edilir.
     """
     try:
-        identity = verify_google_id_token(payload.id_token)
+        identity = verify_google_access_token(payload.access_token)
     except GoogleAuthError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

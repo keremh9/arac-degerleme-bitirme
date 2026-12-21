@@ -3506,62 +3506,32 @@
 }
 
 .google-signin {
-  position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   width: 100%;
   min-height: var(--control-height);
+  padding: 0 var(--space-5);
   border: 1px solid var(--control-line);
   border-radius: var(--radius-md);
   background: var(--panel);
-  transition: background-color var(--duration-fast) var(--ease-out);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
-.google-signin:hover {
+.google-signin:hover:not(:disabled) {
   background: var(--ground-deep);
 }
 
-.google-signin-face {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--ink);
-  pointer-events: none;
-}
-
-/* GIS'in çizdiği gerçek düğme: tam boy, görünmez tıklama katmanı. */
-.google-signin-hit {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.google-signin-hit[data-disabled='true'] {
-  pointer-events: none;
-}
-
-.google-signin-hit > div,
-.google-signin-hit iframe {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.google-signin-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: inherit;
-  background: var(--panel);
-  font-size: var(--text-xs);
-  color: var(--ink-faint);
+.google-signin:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* --- Telefon uyarı şeridi -------------------------------------------------- */
