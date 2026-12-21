@@ -500,6 +500,10 @@ export const adminApi = {
       body: { role },
     }),
 
+  /** Üyeyi ve bağlı ilan/verilerini kalıcı olarak siler. */
+  deleteUser: (userId: number) =>
+    request<void>(`/admin/users/${userId}`, { method: 'DELETE' }),
+
   /** Galeri başvurusunu onaylar veya reddeder. */
   decide: (applicationId: number, action: 'approve' | 'reject') =>
     request<DealerApplication>(`/admin/dealer-applications/${applicationId}/decide`, {

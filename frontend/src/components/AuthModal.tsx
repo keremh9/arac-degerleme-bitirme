@@ -17,6 +17,9 @@
 //     `X-Auth-Status: email_not_verified` döner; pencere aynı kod adımına
 //     geçer (kullanıcı yeniden kod girmek zorunda kalmaz, kodu zaten e-postada).
 //   * Google ile giriş yapan kullanıcılara kod sorulmaz.
+//   * Kod doğruysa pencere hemen kapanmaz: önce sade, yeşil vurgulu
+//     "E-posta Adresiniz Onaylandı" kutusu gösterilir. "Devam Et" ile (veya
+//     kısa bir otomatik kapanış sayacıyla) `onSuccess` çağrılır.
 //
 // Google ile giriş **yalnızca** bu pencerede bulunur: ana sayfada veya üst
 // çubukta ayrı bir Google düğmesi yoktur.
@@ -87,6 +90,8 @@ export function AuthModal({
   const [verifying, setVerifying] = useState(false)
   const [resending, setResending] = useState(false)
   const [resendNote, setResendNote] = useState<string | null>(null)
+  // Kod doğrulandı mı? Doğrulandıysa kod adımı yerine onay kutusu görünür.
+  const [verified, setVerified] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -120,6 +125,14 @@ export function AuthModal({
   useEffect(() => {
     if (!phone.trim() && allowPhone) setAllowPhone(false)
   }, [phone, allowPhone])
+
+  // Onay kutusu: kısa süre sonra kendiliğinden kapanır; kullanıcı dilerse
+  // "Devam Et" ile beklemeden devam eder. Oturum zaten açıktır.
+  useEffect(() => {
+    if (!verified) return
+    const timer = window.setTimeout(() => onSuccess(), 2600)
+    return () => window.clearTimeout(timer)
+  }, [verified, onSuccess])
 
   const enterCodeStep = useCallback((address: string, waitSeconds: number, fresh: boolean) => {
     setCode('')
@@ -190,8 +203,9 @@ export function AuthModal({
     setVerifying(true)
     setCodeError(null)
     try {
+      // Oturum burada açılır; pencere onay kutusu gösterildikten sonra kapanır.
       await verifyEmail(codeStep.email, digits)
-      onSuccess()
+      setVerified(true)
     } catch (caught) {
       const apiError = caught instanceof ApiError ? caught : null
       setCodeError(
@@ -270,6 +284,26 @@ export function AuthModal({
       setMode('login')
       setPassword('')
     }
+  }
+
+  // --- Onay kutusu: e-posta doğrulandı -------------------------------------
+  if (verified) {
+    return (
+      <Modal title="E-posta Doğrulama" onClose={onSuccess} className="modal-auth">
+        <div className="verify-done" role="status" aria-live="polite">
+          <span className="verify-done-icon" aria-hidden="true">
+            ✓
+          </span>
+          <h3 className="verify-done-title">E-posta Adresiniz Onaylandı</h3>
+          <p className="verify-done-text">
+            Hesabınız doğrulandı, güvenle kullanmaya devam edebilirsiniz.
+          </p>
+          <button type="button" className="btn btn-primary btn-block" onClick={onSuccess}>
+            Devam Et
+          </button>
+        </div>
+      </Modal>
+    )
   }
 
   // --- Kod adımı -----------------------------------------------------------

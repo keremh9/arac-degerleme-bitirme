@@ -1340,6 +1340,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Değerleme sihirbazı: dolgulu kilometre çubuğu -------------------------
+   Büyük sayının hemen altında tam genişlik. `--km-progress` (0%–100%) bileşen
+   tarafından yazılır; rayın sol kısmı marka rengiyle dolar. Yalnızca bu
+   çubukta geçerlidir, VehiclePicker'daki sade `.slider` aynen kalır. */
+.km-slider-block {
+  margin-top: var(--space-4);
+}
+
+.km-slider {
+  display: block;
+}
+
+.km-slider::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--brand-strong) 0%,
+    var(--brand-strong) var(--km-progress, 0%),
+    var(--line-strong) var(--km-progress, 0%),
+    var(--line-strong) 100%
+  );
+}
+
+.km-slider::-moz-range-track {
+  background: var(--line-strong);
+}
+
+.km-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-strong);
+}
+
+.km-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 3px;
+}
+
+.km-slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 3px;
+}
+
+.km-slider-scale {
+  margin-top: 0;
+  font-weight: var(--weight-medium);
+}
+
 .slider-ticks {
   display: flex;
   justify-content: space-between;
@@ -4634,6 +4681,43 @@
   color: var(--ink-faint);
 }
 
+/* Kullanıcı silme: satır içi sade kırmızı buton + onay penceresi. */
+.admin-delete-btn {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.admin-delete-none {
+  color: var(--ink-faint);
+}
+
+.modal-confirm {
+  max-width: 440px;
+}
+
+.admin-confirm-text {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.admin-confirm-list {
+  margin: var(--space-3) 0 0;
+  padding-left: 1.2em;
+  list-style: disc;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+.admin-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
 /* --- Galeri başvuruları --------------------------------------------------- */
 .admin-applications {
   display: flex;
@@ -5851,6 +5935,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* Sürgü ve ölçek zaten yukarıda; yazı kutusu satırı biraz daha yakın. */
+  margin-top: var(--space-4);
 }
 
 .km-entry-grid {
@@ -5867,5 +5953,104 @@
 @media (max-width: 599px) {
   .km-entry-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- E-posta doğrulama onay kutusu (AuthModal) ---------------------------- */
+.verify-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--positive-line);
+  border-radius: var(--radius-lg);
+  background: var(--positive-wash);
+  text-align: center;
+}
+
+.verify-done-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background: var(--positive-solid);
+  color: var(--on-solid);
+  font-size: 26px;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+.verify-done-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--positive-ink);
+}
+
+.verify-done-text {
+  max-width: 36ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--ink-soft);
+}
+
+.verify-done .btn {
+  margin-top: var(--space-2);
+}
+
+/* --- Hesabım: e-posta yanındaki doğrulama rozeti -------------------------- */
+.profile-card-email-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.email-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.email-badge-ok {
+  border-color: var(--positive-line);
+  background: var(--positive-wash);
+  color: var(--positive-ink);
+}
+
+.email-badge-warn {
+  border-color: var(--negative-line);
+  background: var(--negative-wash);
+  color: var(--negative-ink);
+}
+
+.profile-email-unverified {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-2xs);
+}
+
+.profile-email-note {
+  padding: var(--space-3) var(--space-5) 0;
+  font-size: var(--text-2xs);
+  color: var(--ink-muted);
+}
+
+@media (max-width: 599px) {
+  .profile-email-note {
+    padding: var(--space-3) var(--space-4) 0;
   }
 }

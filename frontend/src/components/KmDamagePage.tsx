@@ -1,7 +1,10 @@
 // Sayfa 3 — Kilometre, Model Yılı, Ağır Hasar ve İl / Şehir
 //
-// Kilometre elle yazılır: yalnızca rakam kabul edilir, binlik ayırıcı nokta
-// otomatik eklenir (145.000) ve 0–400.000 km ile sınırlıdır. Hazır değerler
+// Kilometre hem sürüklemeli çubukla (0–400.000 km, 5.000 adım) hem elle
+// yazılarak girilebilir: yalnızca rakam kabul edilir, binlik ayırıcı nokta
+// otomatik eklenir (145.000) ve 0–400.000 km ile sınırlıdır. Çubuk, büyük
+// sayı, yazı kutusu, yıllık ortalama ve hazır değer düğmeleri aynı `flow.km`
+// değerinden beslenir; biri değişince hepsi anında güncellenir. Hazır değerler
 // tek tıkla seçilebilir. Model yılı da bu adımda düzeltilebilir (1990–2027);
 // yıl–km çapraz kontrolü aşırı yüksek kilometrede "Yıl için yüksek km"
 // yumuşak uyarısı verir (engellemez).
@@ -11,9 +14,10 @@
 // Altta "Araç Değerini Hesapla" düğmesi raporu başlatır.
 
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 
 import type { FlowState } from '../lib/flow'
-import { KM_MAX, KM_MIN, KM_PRESETS, YEAR_MAX, YEAR_MIN } from '../lib/flow'
+import { KM_MAX, KM_MIN, KM_PRESETS, KM_STEP, YEAR_MAX, YEAR_MIN } from '../lib/flow'
 import { CITIES } from '../lib/cities'
 import { formatKm } from '../lib/format'
 import { formatKmInput, kmInputToNumber, yearKmFeedback } from '../lib/validators'
@@ -75,6 +79,16 @@ export function KmDamagePage({
   // Yıl–km çapraz kontrolü: yumuşak uyarı (engellemez).
   const crossFeedback = yearKmFeedback(yearValid ? yearValue : null, flow.km)
   const kmFeedback = flow.km > KM_MAX ? `${formatKm(KM_MAX)} üst sınırı aşılamaz.` : null
+
+  // --- Sürüklemeli çubuk -----------------------------------------------------
+  // Çubuk 5.000 km adımlarla ilerler; elle yazılan değer adıma tam oturmuyorsa
+  // tutamak en yakın adımda durur (akıştaki sayı yine kullanıcının yazdığıdır).
+  const sliderValue = Math.min(
+    KM_MAX,
+    Math.max(KM_MIN, Math.round(flow.km / KM_STEP) * KM_STEP),
+  )
+  const sliderProgress = ((sliderValue - KM_MIN) / (KM_MAX - KM_MIN)) * 100
+  const sliderStyle = { '--km-progress': `${sliderProgress}%` } as CSSProperties
 
   const onKmText = (raw: string) => {
     const formatted = formatKmInput(raw)
@@ -160,6 +174,30 @@ export function KmDamagePage({
             <br />
             Model yılına göre hesaplanır
           </span>
+        </div>
+
+        {/* Sürüklemeli kilometre çubuğu: büyük sayının hemen altında, tam genişlik.
+            0–400.000 km, 5.000 km adım; dolgu rengi `--km-progress` ile ilerler. */}
+        <div className="km-slider-block">
+          <label htmlFor="km-slider" className="visually-hidden">
+            Kilometre (0 ile 400.000 km arası, 5.000 km adımlarla)
+          </label>
+          <input
+            id="km-slider"
+            className="slider km-slider"
+            type="range"
+            min={KM_MIN}
+            max={KM_MAX}
+            step={KM_STEP}
+            value={sliderValue}
+            style={sliderStyle}
+            onChange={(event) => onKmChange(Number(event.target.value))}
+            aria-valuetext={formatKm(sliderValue)}
+          />
+          <div className="slider-scale km-slider-scale" aria-hidden="true">
+            <span>0 km</span>
+            <span>{formatKm(KM_MAX)}</span>
+          </div>
         </div>
 
         <div className="slider-wrap km-entry-wrap">

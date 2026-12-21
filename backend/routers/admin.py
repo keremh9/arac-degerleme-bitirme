@@ -36,7 +36,7 @@ from backend.schemas import (
     DealerApplicationOut,
     RoleUpdateRequest,
 )
-from backend.services import roles
+from backend.services import roles, uploads
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +257,75 @@ def update_user_role(
         created_at=target.created_at,
         is_super_admin=roles.is_super_admin(target),
     )
+
+
+@router.delete(
+    "/users/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Üyeyi ve bağlı verilerini kalıcı olarak sil",
+)
+def delete_user(
+    user_id: int,
+    db: DbSession,
+    admin: AdminUser,
+) -> None:
+    """Üyeyi, ilişkili tüm kayıtları ve yerel fotoğraf dosyalarını siler.
+
+    Kurallar:
+        * Yönetici kendi hesabını silemez (400) — oturum anında düşerdi.
+        * Kurucu süper yönetici hesabı silinemez (403).
+        * Son kalan yönetici hesabı silinemez (400): sistem yönetimsiz kalmasın.
+
+    Temizlenen kayıtlar: ilanlar (ve favori kayıtları), galeri başvuruları,
+    e-posta doğrulama kodları, favori ilan kayıtları. Değerleme geçmişi
+    satırları korunur, yalnızca ``user_id`` boşaltılır (denetim kaydı).
+    Veritabanı silme işlemi başarılı olduktan **sonra** ilan fotoğrafları ve
+    galeri logosu diskten kaldırılır; demo görselleri paylaşıldığı için korunur.
+    """
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Üye bulunamadı.")
+
+    if target.id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kendi hesabınızı silemezsiniz.",
+        )
+
+    if roles.is_super_admin(target):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Kurucu yönetici hesabı silinemez.",
+        )
+
+    if target.role == ROLE_ADMIN:
+        admin_count = int(
+            db.scalar(select(func.count(User.id)).where(User.role == ROLE_ADMIN)) or 0
+        )
+        if admin_count <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Son kalan yönetici hesabı silinemez.",
+            )
+
+    # Diskten silinecek yerel dosyalar: ilanların fotoğrafları + galeri logosu.
+    photos: list[str] = []
+    for listing in target.listings:
+        photos.extend(uploads.loads_urls(listing.photo_urls))
+        if listing.photo_url:
+            photos.append(listing.photo_url)
+    logo_url = target.dealer_logo_url
+
+    # ORM ilişkileri (cascade delete-orphan) ilan, favori, başvuru ve OTP
+    # kodlarını birlikte siler; değerleme geçmişi SET NULL ile korunur.
+    email = target.email
+    db.delete(target)
+    db.commit()
+
+    uploads.delete_photos(photos)
+    uploads.delete_logo(logo_url)
+
+    logger.info("Üye silindi: id=%s e-posta=%s (yönetici=%s)", user_id, email, admin.id)
 
 
 @router.post(

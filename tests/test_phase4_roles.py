@@ -882,3 +882,176 @@ def test_demoting_dealer_clears_dealer_identity(client, admin):
     assert profile["role"] == "user"
     # Onaysız hesap galeri rozetiyle görünmemeli.
     assert profile["dealer_name"] is None
+
+
+# ---------------------------------------------------------------------------
+# Yönetici: kullanıcı silme
+# ---------------------------------------------------------------------------
+def _count_rows(model, **filters) -> int:
+    from sqlalchemy import func
+
+    session = database.get_session_factory()()
+    try:
+        statement = select(func.count()).select_from(model)
+        for column, value in filters.items():
+            statement = statement.where(getattr(model, column) == value)
+        return int(session.scalar(statement) or 0)
+    finally:
+        session.close()
+
+
+def test_admin_delete_rejects_non_admin(client, member, dealer):
+    target_id = member["user"]["id"]
+    for headers in (member["headers"], dealer["headers"]):
+        response = client.delete(f"/admin/users/{target_id}", headers=headers)
+        assert response.status_code == 403
+    assert client.delete(f"/admin/users/{target_id}").status_code == 401
+    # Hiçbiri gerçekten silmedi.
+    assert _count_rows(User, id=target_id) == 1
+
+
+def test_admin_cannot_delete_self(client, admin):
+    response = client.delete(
+        f"/admin/users/{admin['user']['id']}", headers=admin["headers"]
+    )
+    assert response.status_code == 400
+    assert _count_rows(User, id=admin["user"]["id"]) == 1
+
+
+def test_admin_delete_unknown_user(client, admin):
+    response = client.delete("/admin/users/999999", headers=admin["headers"])
+    assert response.status_code == 404
+
+
+def test_admin_cannot_delete_super_admin(client, admin):
+    """Başka bir yönetici bile kurucu hesabı silemez (403)."""
+    other = _new_user(client, "ikinci.yonetici@example.com", role="admin")
+    response = client.delete(
+        f"/admin/users/{admin['user']['id']}", headers=other["headers"]
+    )
+    assert response.status_code == 403
+    assert _count_rows(User, id=admin["user"]["id"]) == 1
+    # Temizlik: ikinci yönetici sonraki testleri etkilemesin.
+    assert client.delete(
+        f"/admin/users/{other['user']['id']}", headers=admin["headers"]
+    ).status_code == 204
+
+
+def test_admin_can_delete_another_admin_but_not_founder(client, admin):
+    """Kurucu dışındaki bir yönetici, başka bir yöneticiyi silebilir.
+
+    "Son kalan yönetici" koruması uç noktada savunma amaçlı durur: API'ye
+    yalnızca ``admin`` rolü eriştiği için silme anında en az iki yönetici
+    vardır (çağıran + hedef). Sistemin yönetimsiz kalmasını asıl kendi
+    hesabını silme engeli (400) ve kurucu koruması (403) sağlar.
+    """
+    other = _new_user(client, "silinecek.yonetici@example.com", role="admin")
+    response = client.delete(
+        f"/admin/users/{other['user']['id']}", headers=admin["headers"]
+    )
+    assert response.status_code == 204, response.text
+    assert _count_rows(User, id=other["user"]["id"]) == 0
+
+
+def test_admin_delete_user_cleans_related_records(client, admin, dealer):
+    """Silinen üyenin ilanları, favorileri, başvuruları, OTP kodları ve
+    yerel fotoğraf/logo dosyaları temizlenir; başkasının kaydı korunur."""
+    from backend.db.models import DealerApplication, EmailVerificationCode, Listing, SavedListing
+
+    email = "silinecek@example.com"
+    # Kayıt ol → doğrulama kodları tablosu dolsun (doğrulama başarılı olsa
+    # bile satır kalıcı olmasa da doğrudan satır ekleyerek OTP temizliğini
+    # deterministik sınarız).
+    body = _register(client, email, "Silinecek Üye")
+    headers = _headers(body["access_token"])
+    user_id = body["user"]["id"]
+
+    # Fotoğraf yükle + o fotoğrafla ilan aç.
+    upload = client.post(
+        "/listings/upload-photos",
+        files=[("files", ("arac.png", _png_bytes(), "image/png"))],
+        headers=headers,
+    )
+    assert upload.status_code == 201, upload.text
+    photo_url = upload.json()[0]
+    photo_path = uploads.resolve_local_path(photo_url)
+    assert photo_path is not None and photo_path.exists()
+
+    listing = _make_listing(client, headers)
+    # Fotoğraflı ilan: photo_urls alanını güncelle.
+    patched = client.patch(
+        f"/listings/{listing.json()['id']}",
+        json={"photo_urls": [photo_url]},
+        headers=headers,
+    )
+    assert patched.status_code == 200, patched.text
+    listing_id = listing.json()["id"]
+
+    # Galeri logosu yükle (başvuru logosu bireysel üyeye de açık).
+    logo = client.post(
+        "/users/me/dealer-application/logo",
+        files={"file": ("logo.png", _png_bytes(), "image/png")},
+        headers=headers,
+    )
+    assert logo.status_code == 201, logo.text
+    logo_url = logo.json()["dealer_logo_url"]
+    assert logo_url
+    logo_path = uploads.resolve_logo_path(logo_url)
+    assert logo_path is not None and logo_path.exists()
+
+    # Galeri başvurusu aç.
+    application = client.post(
+        "/users/me/dealer-application",
+        json=_application_body(dealer_name="Silinecek Galeri"),
+        headers=headers,
+    )
+    assert application.status_code == 201, application.text
+
+    # Favori: silinecek üye başka bir ilanı kaydeder, başkası onun ilanını kaydeder.
+    dealer_listing_id = _make_listing(client, dealer["headers"]).json()["id"]
+    assert client.post(f"/saved-listings/{dealer_listing_id}", headers=headers).status_code == 201
+    assert client.post(f"/saved-listings/{listing_id}", headers=dealer["headers"]).status_code == 201
+
+    # OTP satırı (kullanıcıya bağlı doğrulama kodu) ekle.
+    from datetime import UTC, datetime, timedelta
+
+    session = database.get_session_factory()()
+    try:
+        session.add(
+            EmailVerificationCode(
+                user_id=user_id,
+                code_hash="pbkdf2_sha256$test$tuz$hash",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+        )
+        session.commit()
+    finally:
+        session.close()
+
+    assert _count_rows(EmailVerificationCode, user_id=user_id) >= 1
+
+    response = client.delete(f"/admin/users/{user_id}", headers=admin["headers"])
+    assert response.status_code == 204, response.text
+
+    # Kullanıcı ve ilişkili tüm kayıtlar silindi.
+    assert _count_rows(User, id=user_id) == 0
+    assert _count_rows(Listing, owner_id=user_id) == 0
+    assert _count_rows(DealerApplication, user_id=user_id) == 0
+    assert _count_rows(EmailVerificationCode, user_id=user_id) == 0
+    assert _count_rows(SavedListing, user_id=user_id) == 0
+    # Başkasının onun ilanına kaydettiği favori de temizlendi.
+    assert _count_rows(SavedListing, listing_id=listing_id) == 0
+
+    # Yerel dosyalar diskten silindi.
+    assert not photo_path.exists()
+    assert not logo_path.exists()
+    # Başkasının ilanı ve favorisi korunur.
+    assert _count_rows(Listing, id=dealer_listing_id) == 1
+    assert _count_rows(SavedListing, user_id=dealer["user"]["id"], listing_id=listing_id) == 0
+
+    # Silinen kullanıcının belirteci artık geçersiz (401).
+    assert client.get("/auth/me", headers=headers).status_code == 401
+
+    # Yönetici listesinde görünmez.
+    rows = client.get("/admin/users", headers=admin["headers"]).json()["users"]
+    assert user_id not in [row["id"] for row in rows]

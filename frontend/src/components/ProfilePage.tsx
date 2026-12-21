@@ -63,7 +63,7 @@ const MAX_LOGO_BYTES = 2 * 1024 * 1024
 type ApplicationField = 'dealer_name' | 'yetki_belgesi_no' | 'vergi_dairesi' | 'vergi_no' | 'adres'
 
 export function ProfilePage({ onChange }: ProfilePageProps) {
-  const { user, updateProfile, refreshUser } = useSession()
+  const { user, updateProfile, refreshUser, resendVerification } = useSession()
 
   // Oturum henüz yüklenmediyse veya çıkış yapıldıysa sayfa içeriği çizilmez.
   if (!user) {
@@ -85,6 +85,7 @@ export function ProfilePage({ onChange }: ProfilePageProps) {
       user={user}
       updateProfile={updateProfile}
       refreshUser={refreshUser}
+      resendVerification={resendVerification}
       onChange={onChange}
     />
   )
@@ -94,17 +95,41 @@ function ProfileContent({
   user,
   updateProfile,
   refreshUser,
+  resendVerification,
   onChange,
 }: {
   user: User
   updateProfile: SessionValue['updateProfile']
   refreshUser: SessionValue['refreshUser']
+  resendVerification: SessionValue['resendVerification']
   onChange?: () => void
 }) {
   // --- Profil bilgileri -----------------------------------------------------
   const [fullName, setFullName] = useState(user.full_name ?? '')
   const [phone, setPhone] = useState(user.phone ?? '')
   const [allowPhone, setAllowPhone] = useState(Boolean(user.allow_phone_contact))
+
+  // --- E-posta doğrulama (yalnızca doğrulanmamış hesapta görünür) ----------
+  const [resendingCode, setResendingCode] = useState(false)
+  const [resendMessage, setResendMessage] = useState<string | null>(null)
+
+  const handleResendCode = async () => {
+    if (resendingCode) return
+    setResendingCode(true)
+    setResendMessage(null)
+    try {
+      const response = await resendVerification(user.email)
+      setResendMessage(response.message)
+    } catch (caught) {
+      setResendMessage(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Kod gönderilemedi. Lütfen yeniden deneyin.',
+      )
+    } finally {
+      setResendingCode(false)
+    }
+  }
 
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -418,8 +443,35 @@ function ProfileContent({
             <h2 className="profile-card-title" id="hesap-bilgi-baslik">
               Hesap Bilgileri
             </h2>
-            <span className="profile-card-email">{user.email}</span>
+            <span className="profile-card-email-row">
+              <span className="profile-card-email">{user.email}</span>
+              {user.email_verified ? (
+                <span
+                  className="email-badge email-badge-ok"
+                  title="E-posta adresiniz doğrulandı"
+                >
+                  ✓ Doğrulandı
+                </span>
+              ) : (
+                <span className="profile-email-unverified">
+                  <span className="email-badge email-badge-warn">Doğrulanmadı</span>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => void handleResendCode()}
+                    disabled={resendingCode}
+                  >
+                    {resendingCode ? 'Gönderiliyor…' : 'Kodu tekrar iste'}
+                  </button>
+                </span>
+              )}
+            </span>
           </div>
+          {!user.email_verified && resendMessage ? (
+            <p className="profile-email-note" role="status">
+              {resendMessage}
+            </p>
+          ) : null}
           <div className="profile-card-body">
             <div className="account-role-card" data-role={user.role}>
               <div className="account-role-card-head">

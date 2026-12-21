@@ -21,7 +21,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ApiError, adminApi } from '../api/client'
 import type { AdminUser, DealerApplication, Role } from '../api/types'
+import { useSession } from '../state/session'
 import { Lightbox } from './Lightbox'
+import { Modal } from './Modal'
 import { AdminBadge, DealerBadge } from './SellerIdentity'
 import { EmptyState, ErrorState, SkeletonRows } from './ui'
 
@@ -101,6 +103,9 @@ export function AdminPage({ onChanged }: AdminPageProps) {
   const [reloadKey, setReloadKey] = useState(0)
   // Açık olan görsel önizlemesi: gösterilecek tek görsel + başlık/alt yazı.
   const [preview, setPreview] = useState<{ url: string; caption: string } | null>(null)
+  // Silme onayı bekleyen üye (modal açıkken dolu).
+  const [pendingDelete, setPendingDelete] = useState<AdminUser | null>(null)
+  const { user: sessionUser } = useSession()
 
   // --- Yükleme ------------------------------------------------------------
   const load = useCallback((signal?: AbortSignal) => {
@@ -185,6 +190,35 @@ export function AdminPage({ onChanged }: AdminPageProps) {
     },
     [onChanged, reload],
   )
+
+  // --- Kullanıcı silme ----------------------------------------------------
+  const confirmDelete = useCallback(async () => {
+    if (!pendingDelete) return
+    const target = pendingDelete
+    setBusyId(target.id)
+    setError(null)
+    try {
+      await adminApi.deleteUser(target.id)
+      // Listeyi anında güncelle: satır ve varsa bekleyen başvurusu kalkar.
+      setUsers((current) =>
+        current ? current.filter((row) => row.id !== target.id) : current,
+      )
+      setApplications((current) =>
+        current.filter((application) => application.user_id !== target.id),
+      )
+      setPendingDelete(null)
+      onChanged?.()
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Kullanıcı silinemedi.',
+      )
+      setPendingDelete(null)
+    } finally {
+      setBusyId(null)
+    }
+  }, [pendingDelete, onChanged])
 
   // --- Arama + rol filtresi ----------------------------------------------
   const visibleUsers = useMemo(() => {
@@ -359,12 +393,18 @@ export function AdminPage({ onChanged }: AdminPageProps) {
                     <th scope="col" className="admin-col-role">
                       Rol
                     </th>
+                    <th scope="col" className="admin-col-role">
+                      İşlem
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleUsers?.map((user) => {
                     const busy = busyId === user.id
                     const name = user.full_name ?? user.email.split('@')[0]
+                    // Kendi hesabı ve kurucu yönetici satırında sil butonu yok.
+                    const deletable =
+                      user.id !== sessionUser?.id && !user.is_super_admin
                     return (
                       <tr key={user.id} data-busy={busy ? 'true' : undefined}>
                         <td data-label="Üye">
@@ -435,6 +475,24 @@ export function AdminPage({ onChanged }: AdminPageProps) {
                                 </button>
                               ))}
                             </div>
+                          )}
+                        </td>
+
+                        <td data-label="İşlem" className="admin-col-role">
+                          {deletable ? (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm admin-delete-btn"
+                              disabled={busy}
+                              onClick={() => setPendingDelete(user)}
+                              aria-label={`${name} kullanıcısını sil`}
+                            >
+                              Sil
+                            </button>
+                          ) : (
+                            <span className="admin-delete-none" aria-hidden="true">
+                              —
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -558,6 +616,45 @@ export function AdminPage({ onChanged }: AdminPageProps) {
           )}
         </section>
       )}
+
+      {pendingDelete ? (
+        <Modal
+          title="Kullanıcıyı Kalıcı Olarak Sil"
+          note={`${pendingDelete.full_name ?? pendingDelete.email} · ${pendingDelete.email}`}
+          onClose={() => {
+            if (busyId === pendingDelete.id) return
+            setPendingDelete(null)
+          }}
+          className="modal-confirm"
+        >
+          <p className="admin-confirm-text">
+            Bu kullanıcıyı ve bağlı ilan/verilerini kalıcı olarak silmek
+            istiyor musunuz?
+          </p>
+          <ul className="admin-confirm-list">
+            <li>İlanları, fotoğrafları ve favorileri</li>
+            <li>Galeri başvuruları, logosu ve doğrulama kodları</li>
+          </ul>
+          <div className="admin-confirm-actions">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={busyId === pendingDelete.id}
+              onClick={() => setPendingDelete(null)}
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={busyId === pendingDelete.id}
+              onClick={confirmDelete}
+            >
+              {busyId === pendingDelete.id ? 'Siliniyor…' : 'Kalıcı Olarak Sil'}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
 
       {preview ? (
         <Lightbox
