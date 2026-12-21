@@ -28,8 +28,9 @@ import { ApiError, listingsApi } from '../api/client'
 import type { ListingSort, ListingWithMeta, Role } from '../api/types'
 import { activeFilterCount, filtersToQuery } from '../lib/listingFilters'
 import type { ListingFilters } from '../lib/listingFilters'
-import { formatCount } from '../lib/format'
-import { EmptyState, ErrorState, SkeletonRows } from './ui'
+import { formatCount, formatPriceNumber } from '../lib/format'
+import { digitsOnly } from '../lib/format'
+import { EmptyState, ErrorState, ListingSkeletonGrid } from './ui'
 import { ListingCard } from './ListingCard'
 import { ListingFilterSidebar } from './ListingFilterSidebar'
 
@@ -156,7 +157,34 @@ export function ListingsPage({
 
   const setSort = (sort: ListingSort) => onFiltersChange({ ...filters, sort })
 
-  // Aktif filtre özeti: "Temizle" düğmesinin üstünde küçük çipler.
+  /**
+   * Tüm vitrin filtrelerini sıfırlar (sıralama korunur).
+   *
+   * "Temizle" çipi ve boş durumdaki "Filtreleri Temizle" düğmesi aynı
+   * işlevi paylaşır; galeri filtresi App düzeyinde ayrı tutulduğu için
+   * `onClearDealer` da çağrılır.
+   */
+  const clearAllFilters = useCallback(() => {
+    onClearDealer()
+    onFiltersChange({
+      brand: '',
+      model: '',
+      pkg: '',
+      minPrice: '',
+      maxPrice: '',
+      minYear: '',
+      maxYear: '',
+      minKm: '',
+      maxKm: '',
+      damage: '',
+      onlyDealers: false,
+      dealer: '',
+      sort: filters.sort,
+    })
+  }, [filters.sort, onClearDealer, onFiltersChange])
+
+  // Aktif filtre özeti: araç çubuğunun altında "Etiket ×" çipleri + "Temizle".
+  // Her çip yalnızca kendi filtresini kaldırır; "Temizle" hepsini sıfırlar.
   const chips: { key: string; label: string; onRemove: () => void }[] = []
   if (!mineOnly) {
     if (filters.dealer) {
@@ -185,6 +213,47 @@ export function ListingsPage({
         key: 'pkg',
         label: filters.pkg,
         onRemove: () => onFiltersChange({ ...filters, pkg: '' }),
+      })
+    }
+    if (filters.minPrice || filters.maxPrice) {
+      const min = filters.minPrice ? formatPriceNumber(Number(digitsOnly(filters.minPrice))) : '0'
+      const max = filters.maxPrice
+        ? formatPriceNumber(Number(digitsOnly(filters.maxPrice)))
+        : 'Sınırsız'
+      chips.push({
+        key: 'price',
+        label: `${min} – ${max} TL`,
+        onRemove: () => onFiltersChange({ ...filters, minPrice: '', maxPrice: '' }),
+      })
+    }
+    if (filters.minYear || filters.maxYear) {
+      chips.push({
+        key: 'year',
+        label: `${filters.minYear || '1990'} – ${filters.maxYear || '2027'}`,
+        onRemove: () => onFiltersChange({ ...filters, minYear: '', maxYear: '' }),
+      })
+    }
+    if (filters.minKm || filters.maxKm) {
+      const min = filters.minKm ? formatCount(Number(digitsOnly(filters.minKm))) : '0'
+      const max = filters.maxKm ? formatCount(Number(digitsOnly(filters.maxKm))) : 'Sınırsız'
+      chips.push({
+        key: 'km',
+        label: `${min} – ${max} km`,
+        onRemove: () => onFiltersChange({ ...filters, minKm: '', maxKm: '' }),
+      })
+    }
+    if (filters.damage) {
+      chips.push({
+        key: 'damage',
+        label: filters.damage === 'clear' ? 'Ağır Hasarsız' : 'Ağır Hasar Kayıtlı',
+        onRemove: () => onFiltersChange({ ...filters, damage: '' }),
+      })
+    }
+    if (filters.onlyDealers) {
+      chips.push({
+        key: 'onlyDealers',
+        label: 'Onaylı Galeriler',
+        onRemove: () => onFiltersChange({ ...filters, onlyDealers: false }),
       })
     }
   }
@@ -310,17 +379,21 @@ export function ListingsPage({
                   <span aria-hidden="true">✕</span>
                 </button>
               ))}
+              {/* Hepsi birden: erişilebilir ad "Tüm filtreleri temizle" ki
+                  filtre panelindeki "Temizle" düğmesiyle karışmasın. */}
+              <button
+                type="button"
+                className="filter-chip filter-chip-clear"
+                onClick={clearAllFilters}
+                aria-label="Tüm filtreleri temizle"
+              >
+                Temizle
+              </button>
             </div>
           ) : null}
 
           {loading ? (
-            <div className="listing-grid">
-              {[0, 1, 2, 3].map((index) => (
-                <div className="card" style={{ padding: 'var(--space-4)' }} key={index}>
-                  <SkeletonRows rows={3} label="İlanlar yükleniyor" />
-                </div>
-              ))}
-            </div>
+            <ListingSkeletonGrid count={8} />
           ) : error ? (
             <ErrorState
               title="İlanlar yüklenemedi"
@@ -337,14 +410,7 @@ export function ListingsPage({
               title={emptyTitle}
               action={
                 hasActiveFilters ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      onClearDealer()
-                      onFiltersChange({ ...filters, brand: '', model: '', pkg: '', minPrice: '', maxPrice: '', minYear: '', maxYear: '', minKm: '', maxKm: '', damage: '', onlyDealers: false, dealer: '' })
-                    }}
-                  >
+                  <button type="button" className="btn btn-primary" onClick={clearAllFilters}>
                     Filtreleri Temizle
                   </button>
                 ) : (

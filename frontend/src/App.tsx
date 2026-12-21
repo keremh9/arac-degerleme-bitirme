@@ -285,6 +285,13 @@ export function App() {
     setFlow((current) => ({ ...current, km }))
   }, [])
 
+  // Km & Hasar adımındaki "Model Yılı" alanı: katalogdan seçilen yıl
+  // düzeltilebilir. Yıl boşaltılırsa rapor üretilemez (buton kilitlenir).
+  const setYear = useCallback((yil: number | null) => {
+    setCalculationError(null)
+    setFlow((current) => ({ ...current, yil }))
+  }, [])
+
   const setDamage = useCallback((agirHasar: boolean) => {
     setFlow((current) => ({ ...current, agirHasar }))
   }, [])
@@ -589,6 +596,7 @@ export function App() {
           <KmDamagePage
             flow={flow}
             onKmChange={setKm}
+            onYearChange={setYear}
             onDamageChange={setDamage}
             onCityChange={setCity}
             onBack={backToSelection}
@@ -718,6 +726,7 @@ export function App() {
     setCity,
     setDamage,
     setKm,
+    setYear,
     setVites,
     specsLoaded,
     startValuation,

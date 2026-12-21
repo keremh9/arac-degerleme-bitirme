@@ -42,7 +42,8 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
   179.298 TL. Aralık, tahmin büyüklüğüne göre dört segmentte kalibre edilir ve veri setinde
   seyrek temsil edilen araçlar için yenilik (novelty) katsayısıyla genişletilir.
 - **SHAP (SHapley Additive exPlanations) açıklaması** — her tahmin için fiyatı artıran ve
-  düşüren başlıca etkenler TL cinsinden; arayüzde iki ayrı grupta (yeşil / kırmızı) çubuklarla.
+  düşüren başlıca etkenler TL cinsinden; "Fiyatı Neler Etkiledi?" kartında ince yeşil (+) ve
+  kırmızı (−) çubuklarla sade biçimde gösterilir.
 - **Emsal karşılaştırması ve piyasa nabzı** — gerçek veri setinden emsal medyanı ve aralığı,
   marka/yakıt/yıl bazlı piyasa dağılımı.
 - **Katalog ve düşük veri işareti** — 5 kayıttan az kombinasyonlar `dusuk_veri: true` ile
@@ -65,6 +66,20 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
 
 - **Üyelik sistemi** — e-posta/şifre (PBKDF2 ile hash) **ve** Google OAuth (`id_token`);
   aynı kişi iki yolla da giriş yapabilir. JWT `localStorage`'da saklanır.
+- **E-posta doğrulama kodu (OTP)** — e-posta/şifre ile üye olan kullanıcıya 6 haneli, 10 dakika
+  geçerli, tek kullanımlık kod gönderilir; kod `PBKDF2` ile hash'lenir, 5 hatalı denemeden sonra
+  geçersiz olur, 60 saniyede bir yeniden istenebilir. Google ile giriş yapanlar muaftır. E-posta
+  `multipart/related` yapısındadır: "Araç Değer – E-posta Doğrulama Kodunuz" konusu, `#0B1220`
+  üst bant ve gönderen satırında satır içi (`cid:aracdeger_logo`) logo bulunur. SMTP ayarları
+  boşsa geliştirme modunda kod sunucu günlüğüne yazılır. Doğrulanmamış hesap girişte kod
+  ekranına yönlendirilir (`X-Auth-Status: email_not_verified`).
+- **KVKK ve yasal metinler** — Kayıt formunda ve galeri başvurusunda KVKK aydınlatma metni
+  onayı zorunludur (sunucu `kvkk_accepted=false` için **422** döner). Alt bilgideki
+  **KVKK · Gizlilik Politikası · Kullanım Koşulları** bağlantıları ortak `LegalModal` penceresini açar.
+- **Akıllı form doğrulamaları** — VKN (10 hane → "✓ VKN (Şirket)") ve TCKN (11 hane, Mod-10 →
+  "✓ Geçerli TCKN" / "Geçersiz TCKN"); İETTS yetki belgesinin ilk iki hanesinden plaka ili
+  (01–81); yıl 1990–2027 aralığı; kilometre alanında binlik nokta (145.000) ve yıla göre
+  yüksek km uyarısı; telefon maskesi `05XX XXX XX XX` ve 05 ön kontrolü.
 - **Çok fotoğraflı ilan yayınlama** — 1–5 adet JPG/PNG/WebP; tür **magic byte** imzasından
   doğrulanır, dosya adları UUID4'tür, 5 MB/dosya sınırı vardır.
 - **İlan galerisi ve ilan detay sayfası** — paylaşılabilir tam sayfa adres (`#/ilan/<id>`),
@@ -91,6 +106,16 @@ yayımlayabilir, ilanları kaydedebilir ve karşılaştırabilir.
   (Marka → Model → Paket bağımlı seçim, fiyat/yıl/km aralığı, hasar durumu, yalnızca onaylı
   galeriler), sonuç sayacı, sıralama ve mobil filtre paneli. Değerleme raporundaki
   "Bu Bilgilerle İlan Ver" ilan formunu araç bilgileri ve tahmini fiyatla doldurur.
+  Yükleme sırasında iskelet (skeleton) kartlar, etkin filtreler için kaldırılabilir çipler ve
+  "Temizle" düğmesi, boş sonuçta "Filtreleri Temizle" kısayolu gösterilir.
+- **180 gerçekçi demo ilan** — `scripts/seed_demo_listings.py`, popüler 19 modelde (Clio, Megane,
+  Egea, Passat, Golf, Polo, Corolla, Focus, 320i, C 200, 3008, 208, Qashqai, Civic, i20, Tucson,
+  Octavia, Astra, Corsa) üretim LightGBM modelinin tahmininden ±%3–8 sapmayla fiyatlanan 180 ilanı
+  tohumlar. 10 bireysel satıcı ve 4 onaylı demo galeri (Akkan Auto — İstanbul, Kesici Motors —
+  Ankara, Bağca Auto — İzmir, Hakan Galeri — Gaziantep/Kilis) `@demo.aracdeger.local` hesaplarıyla
+  oluşturulur. Fotoğraflar Wikimedia Commons'tan indirilip `backend/uploads/demo/` altında yerel
+  JPEG olarak tutulur (lisans bilgileri `CREDITS.md`); erişim engellenirse aynı adla yerel yedek
+  görsel yazılır, kırık URL oluşmaz. `--clean` yalnızca demo hesapları, ilanları ve dosyaları siler.
 - **Dinamik İl / Şehir (SHAP uyumu)** — değerleme sihirbazında seçilen il/şehir hem `/predict`
   hem `/explain` isteğine gider; SHAP açıklamasında ve raporda şehir etiketi görünür, ilan
   formuna önceden dolar.
@@ -173,6 +198,7 @@ tembel (lazy) olarak bir kez yüklenir (`backend/services/market.py`).
 | `models/` | Üretim model artefaktları (`lgbm_real_v2.joblib`, ön işleme, kalibratör, metrik JSON'ları — depoya eklenmez) |
 | `reports/` | EDA ve analiz raporları (`faz2_tubitak_eda_raporu.md`) |
 | `tests/` | pytest test paketi — katalog, gider, API, üyelik, fotoğraf, gizlilik |
+| `scripts/` | `seed_demo_listings.py` — 180 demo ilan + Wikimedia fotoğrafları (`--clean`, `--no-verify`) |
 | `baslat.bat` | Windows tek tıkla başlatma — portları temizler, backend + frontend açar, tarayıcıyı getirir |
 | `requirements.txt` | Python bağımlılıkları (sürümleri sabitlenmiş) |
 | `pytest.ini` | pytest yapılandırması (`tests/` yolu, kısa çıktı) |
@@ -189,7 +215,7 @@ arac-degerleme-bitirme/
 │   ├── routers/
 │   │   ├── valuation.py         /predict, /predict/what-if, /explain, /catalog,
 │   │   │                        /catalog/specs, /expenses, /comparables, /market-trends
-│   │   ├── auth.py              /auth/register, /login, /google, /me (GET · PATCH)
+│   │   ├── auth.py              /auth/register, /verify-email, /resend-verification, /login, /google, /me (GET · PATCH)
 │   │   ├── listings.py          /listings — oluşturma, listeleme, detay, güncelleme, silme,
 │   │   │                        fotoğraf yükleme, canlı fiyat önizlemesi, kıyaslama
 │   │   └── saved.py             /saved-listings — favori ilanlar
@@ -199,11 +225,14 @@ arac-degerleme-bitirme/
 │   │   ├── expenses.py          2026 noter/plaka/MTV/sigorta hesabı (saf, deterministik)
 │   │   ├── market.py            Emsal araçlar ve piyasa özeti/trendleri
 │   │   ├── privacy.py           Satıcı adı maskeleme, telefon normalizasyonu, iletişim izni
+│   │   ├── email_templates.py   Doğrulama e-postası: CID logolu HTML + düz metin gövde
+│   │   ├── email_sender.py      SMTP (STARTTLS) gönderimi; ayar yoksa günlüğe yazma
+│   │   ├── email_verification.py 6 haneli kod üretimi, PBKDF2 hash, TTL, deneme ve bekleme
 │   │   └── uploads.py           Fotoğraf doğrulama (magic byte), UUID ile kaydetme, silme
 │   ├── db/
 │   │   ├── database.py          Motor, oturum fabrikası, açılışta hafif göçler (ALTER TABLE)
-│   │   ├── models.py            users · listings · saved_listings · valuation_history
-│   │   └── seed.py              Yalnızca demo kullanıcı — sahte ilan/veri üretilmez
+│   │   ├── models.py            users · listings · saved_listings · valuation_history · email_verification_codes
+│   │   └── seed.py              Yalnızca demo kullanıcı — sahte ilan/veri üretilmez (demo ilanlar: scripts/)
 │   ├── data/
 │   │   ├── tarifeler_2026.json  2026 resmî noter/MTV/sigorta tarifeleri
 │   │   └── ek_katalog.json      Veri setinde bulunmayan popüler modeller (29 model)
@@ -221,7 +250,8 @@ arac-degerleme-bitirme/
 │       ├── assets/              logo.png (orijinal) ve logo-dark.png (gece sürümü)
 │       ├── api/                 client.ts (tek çıkış noktası), types.ts (backend şeması)
 │       ├── state/               session.tsx (JWT + kullanıcı), theme.tsx (aydınlık/gece)
-│       ├── lib/                 flow.ts (adımlar), cities.ts (15 il), format.ts (tr-TR)
+│       ├── lib/                 flow.ts (adımlar), cities.ts (15 il), format.ts (tr-TR),
+│       │                        validators.ts (VKN/TCKN/telefon/km), plateCodes.ts (81 il), legal.ts (KVKK metinleri)
 │       └── components/
 │           ├── Header.tsx             Logo, adım izleyici, İlanlar / İlan Ver, hesap, tema anahtarı
 │           ├── HomePage.tsx           Açılış — piyasa nabzı ve marka vitrini
@@ -238,7 +268,8 @@ arac-degerleme-bitirme/
 │           ├── PhotoUploader.tsx      Fotoğraf yükleme, kapak seçimi, silme
 │           ├── PriceCoachHint.tsx     Fiyat koçu ve piyasa etiketi
 │           ├── SavedListingsPage.tsx  Kaydedilen ilanlar
-│           ├── AuthModal.tsx          Giriş / Üye Ol penceresi
+│           ├── AuthModal.tsx          Giriş / Üye Ol penceresi, KVKK onayı, 6 haneli kod adımı
+│           ├── LegalModal.tsx         KVKK · Gizlilik Politikası · Kullanım Koşulları penceresi
 │           ├── ProfileModal.tsx       Bilgilerimi düzenle (telefon + izin)
 │           ├── PhoneNotice.tsx        Telefon ekleme uyarı şeridi
 │           ├── GoogleSignInButton.tsx Resmî Google "G" düğmesi
@@ -270,7 +301,12 @@ arac-degerleme-bitirme/
 ├── reports/
 │   └── faz2_tubitak_eda_raporu.md   Veri seti EDA raporu (boyut, eksiklik, şema uyumu)
 │
+├── scripts/
+│   └── seed_demo_listings.py    180 demo ilan, 14 demo hesap, Commons fotoğrafları (--clean)
+│
 ├── tests/
+│   ├── conftest.py                      E-posta doğrulama kodlarını testlerde yakalayan fixture
+│   ├── helpers.py                       register_and_verify yardımcı işlevi
 │   ├── test_phase1_catalog_expenses.py  Katalog hiyerarşisi, 2026 tarifeleri, gider hesabı
 │   ├── test_phase23.py                  SHAP açıklaması ve konformal aralık
 │   ├── test_phase3_api.py               API uç noktaları, kimlik doğrulama, ilan CRUD
@@ -357,8 +393,10 @@ LightGBM üretim modeli olarak korundu.
 | `GET` | `/comparables` | Veri setinden emsal araçlar | Herkese açık |
 | `GET` | `/market-trends` | Piyasa özeti ve dağılım | Herkese açık |
 | `GET` | `/health` | Servis, model ve veritabanı durumu | Herkese açık |
-| `POST` | `/auth/register` | Üyelik oluşturma | — |
-| `POST` | `/auth/login` | Giriş; JWT döner | — |
+| `POST` | `/auth/register` | Üyelik oluşturma (201; doğrulama kodu gönderilir, token dönmez) | — |
+| `POST` | `/auth/verify-email` | 6 haneli e-posta doğrulama kodu ile hesabı etkinleştirir; JWT döner | — |
+| `POST` | `/auth/resend-verification` | Doğrulama kodunu yeniden gönderir (60 sn bekleme) | — |
+| `POST` | `/auth/login` | Giriş; JWT döner (doğrulanmamış hesap 403 + `X-Auth-Status: email_not_verified`) | — |
 | `POST` | `/auth/google` | Google ID token ile giriş / üye ol | — |
 | `GET` | `/auth/me` | Oturum sahibinin bilgileri | JWT |
 | `PATCH` | `/auth/me` | Ad soyad, telefon, iletişim izni ve (galeri/yönetici için) galeri adresi güncelleme | JWT |
@@ -376,7 +414,7 @@ LightGBM üretim modeli olarak korundu.
 | `POST` | `/users/me/dealer-logo` | Galeri logosu yükle (galeri/yönetici) | JWT |
 | `POST` | `/users/me/dealer-application/logo` | Başvuru logosu yükle (bireysel üye dahil) | JWT |
 | `DELETE` | `/users/me/dealer-application/logo` | Başvuru / galeri logosunu kaldır | JWT |
-| `POST` | `/users/me/dealer-application` | Kurumsal galeri başvurusu: `dealer_name`, `yetki_belgesi_no`, `vergi_dairesi`, `vergi_no`, `adres` (zorunlu), `aciklama` (opsiyonel) | JWT |
+| `POST` | `/users/me/dealer-application` | Kurumsal galeri başvurusu: `dealer_name`, `yetki_belgesi_no`, `vergi_dairesi`, `vergi_no`, `adres`, `kvkk_accepted=true` (zorunlu), `aciklama` (opsiyonel) | JWT |
 | `GET` | `/users/me/dealer-application` | En son galeri başvurusu | JWT |
 | `GET` | `/admin/users` | Üye listesi + bekleyen başvurular | Admin |
 | `PATCH` | `/admin/users/{id}/role` | Rol atama (kurucu hesap kilitli) | Admin |
@@ -389,7 +427,8 @@ araç `422` döner. İnteraktif dokümantasyon: <http://localhost:8000/docs>.
 
 | Tablo | İçerik |
 |---|---|
-| `users` | E-posta/şifre hesabı ve/veya Google hesabı (`google_sub` benzersiz ama nullable), telefon + iletişim izni |
+| `users` | E-posta/şifre hesabı ve/veya Google hesabı (`google_sub` benzersiz ama nullable), telefon + iletişim izni, `email_verified` |
+| `email_verification_codes` | E-posta doğrulama kodları: kullanıcı, PBKDF2 hash, son geçerlilik, deneme sayısı, son gönderim zamanı |
 | `listings` | İlan; model tahmini, güven aralığı ve fırsat göstergeleri **oluşturulduğu anda dondurulur** (snapshot) — model güncellendiğinde geçmiş ilanların etiketi değişmez |
 | `saved_listings` | Kullanıcı ↔ ilan favorisi (bileşik birincil anahtar) |
 | `valuation_history` | Değerleme kayıtları |
@@ -503,6 +542,23 @@ VITE_GOOGLE_CLIENT_ID=<istemci-kimligi>.apps.googleusercontent.com
 Her iki dosya da `.gitignore` kapsamındadır (`.env`, `.env.*`) ve depoya eklenmez. Google Cloud
 Console'da **Yetkili JavaScript kaynakları** listesine `http://localhost:5173` eklenmelidir.
 
+E-posta doğrulama kodu için (isteğe bağlı) `.env` satırları: `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (boşsa geliştirme modunda kod sunucu günlüğüne yazılır).
+
+### Demo İlanlar
+
+```bash
+python scripts/seed_demo_listings.py            # 180 demo ilanı ekler ve GET /listings + fotoğrafları doğrular
+python scripts/seed_demo_listings.py --no-verify  # doğrulama adımını atlar
+python scripts/seed_demo_listings.py --clean    # yalnızca demo hesapları, ilanları ve dosyaları siler
+```
+
+Demo hesapların e-postası `@demo.aracdeger.local`, parolası `demo12345`'tir. Fotoğraflar
+`backend/uploads/demo/` altında tutulur (depoya eklenmez); Wikimedia Commons istek sınırına
+takılırsa kalan görseller bir sonraki çalıştırmada yeniden denenir, o ana kadar yerel yedek
+görsel kullanılır. Komut satırından farklı bir kullanıcı ajanı vermek için
+`ARAC_DEGER_COMMONS_UA` ortam değişkeni kullanılabilir.
+
 ---
 
 ## Testler ve Doğrulama
@@ -517,7 +573,7 @@ cd frontend && npx tsc -b --noEmit && npm run build
 | `test_phase1_catalog_expenses.py` (34) | Katalog hiyerarşisi, düşük veri işareti, 2026 tarife bütünlüğü, noter/MTV/sigorta tutarlarının resmî referanslarla karşılaştırılması |
 | `test_phase23.py` (12) | SHAP katkılarının toplanabilirliği, konformal aralık genişliği ve kapsaması |
 | `test_phase3_api.py` (52) | Tüm API uç noktaları, kimlik doğrulama, ilan CRUD ve yetki sınırları |
-| `test_phase2_membership.py` (18) | Üyelik akışı, fotoğraf doğrulama (boyut/tür/adet), çok fotoğraflı ilan |
+| `test_phase2_membership.py` (18) | Üyelik akışı (e-posta doğrulama kodu ve 60 sn yeniden gönderme dahil), fotoğraf doğrulama (boyut/tür/adet), çok fotoğraflı ilan |
 | `test_phase25_privacy.py` (19) | Satıcı maskelemesi (e-posta/tam soyad sızıntısı yok), telefon normalizasyonu ve izin davranışı |
 | `test_phase4_roles.py` (37) | Rol tabanlı yetkilendirme, ilan limitleri, galeri logosu ve başvuru logosu, İETTS/VKN/adres zorunlu alan ve 422 doğrulamaları, yönetici uç noktaları |
 | `test_phase52_filters.py` (25) | İlan listesi filtreleri ve sıralama, katalog paket birleştirme, galeri adresi izinleri |
@@ -552,6 +608,7 @@ Final smoke testi (`#/` açılış ve hero bandı, `#/secim` katalog seçimleri,
 | **Faz 5.2** | İlanlar sayfası sol filtre sütunu (Marka → Model → Paket, fiyat/yıl/km, hasar, galeri), sonuç sayacı ve sıralama, mobil filtre paneli; "Bu Bilgilerle İlan Ver" köprüsü; detayda sistem tahmini karşılaştırması, galeri adresi ve galeriye tıklayınca yalnızca o galerinin ilanları |
 
 | **Faz 5.2 (uygulama turları)** | İl/Şehir SHAP uyumu, `#/yonetim` logo önizleme/lightbox, `#/hesabim` tam sayfası (eski profil penceresi kaldırıldı), kapalı galeri başvuru kartı ve başvuru logosu yükleme, İETTS/VKN/Vergi Dairesi/Adres zorunlu alan doğrulamaları, katalog bellek/session önbelleği ve anında hero bandı, tek parça Apple tarzı `IntroSplash` animasyonu |
+| **Gece Paketi (4 modül)** | CID logolu e-posta OTP doğrulama, KVKK/Gizlilik/Kullanım Koşulları modalı ve zorunlu onay, akıllı VKN/TCKN/İETTS/yıl/km/telefon doğrulamaları, iskelet kartlar + filtre çipleri + sade SHAP çubukları, 180 demo ilan ve 66 Wikimedia fotoğrafı |
 
 Sıradaki aşama: **Faz 6** — Docker ile paketleme, dağıtım ve tez dokümantasyonu.
 

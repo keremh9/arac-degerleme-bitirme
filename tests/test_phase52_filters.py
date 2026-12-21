@@ -25,6 +25,8 @@ import tempfile
 
 import pytest
 
+from tests import helpers
+
 # --- Ortam: uygulamayı import etmeden ÖNCE ayarlanmalı ----------------------
 _TMP_DB = tempfile.mktemp(suffix="_filtreler.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
@@ -81,12 +83,9 @@ def _clean_tables() -> None:
 
 
 def _register(client: TestClient, email: str, full_name: str | None = None) -> str:
-    response = client.post(
-        "/auth/register",
-        json={"email": email, "password": PASSWORD, "full_name": full_name},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()["access_token"]
+    """Kayıt + e-posta doğrulama (kod tests/helpers ile yakalanır) → belirteç."""
+    body = helpers.register_and_verify(client, email, PASSWORD, full_name=full_name)
+    return body["access_token"]
 
 
 def _headers(token: str) -> dict[str, str]:

@@ -15,6 +15,8 @@ import tempfile
 
 import pytest
 
+from tests import helpers
+
 # --- Ortam: uygulamayı import etmeden ÖNCE ayarlanmalı ----------------------
 _TMP_DB = tempfile.mktemp(suffix="_test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
@@ -108,26 +110,20 @@ def client():
 
 @pytest.fixture(scope="module")
 def member(client) -> dict:
-    """Kayıtlı bir üye kullanıcı ve yetkilendirme başlığı."""
-    response = client.post(
-        "/auth/register",
-        json={"email": "uye@example.com", "password": "guclu-parola-123", "full_name": "Üye"},
+    """Kayıtlı bir üye kullanıcı ve yetkilendirme başlığı (e-posta doğrulanmış)."""
+    body = helpers.register_and_verify(
+        client, "uye@example.com", "guclu-parola-123", full_name="Üye"
     )
-    assert response.status_code == 201, response.text
-    token = response.json()["access_token"]
+    token = body["access_token"]
     _promote_to_dealer("uye@example.com")
-    return {"headers": {"Authorization": f"Bearer {token}"}, "json": response.json()}
+    return {"headers": {"Authorization": f"Bearer {token}"}, "json": body}
 
 
 @pytest.fixture(scope="module")
 def second_member(client) -> dict:
     """İkinci bir üye (sahiplik/yetki testleri için)."""
-    response = client.post(
-        "/auth/register",
-        json={"email": "ikinci@example.com", "password": "guclu-parola-456"},
-    )
-    assert response.status_code == 201, response.text
-    return {"headers": {"Authorization": f"Bearer {response.json()['access_token']}"}}
+    body = helpers.register_and_verify(client, "ikinci@example.com", "guclu-parola-456")
+    return {"headers": {"Authorization": f"Bearer {body['access_token']}"}}
 
 
 @pytest.fixture(scope="module")
@@ -164,16 +160,45 @@ def test_root_endpoint(client):
 # ---------------------------------------------------------------------------
 # Kimlik doğrulama
 # ---------------------------------------------------------------------------
-def test_register_returns_token_and_user(client):
+def test_register_requires_email_verification(client):
+    """Kayıt belirteç döndürmez; 6 haneli doğrulama kodu gönderilir."""
     response = client.post(
         "/auth/register",
         json={"email": "yeni@example.com", "password": "parola-123456", "full_name": "Yeni"},
     )
     assert response.status_code == 201
     body = response.json()
-    assert body["token_type"] == "bearer"
-    assert body["access_token"]
-    assert body["user"]["email"] == "yeni@example.com"
+    # Belirteç yok: kullanıcı önce e-postasını doğrulamalı.
+    assert "access_token" not in body
+    assert body["email"] == "yeni@example.com"
+    assert body["verification_required"] is True
+    assert body["resend_after_seconds"] == 60
+
+    # Kod yakalandı ve 6 hane.
+    code = helpers.latest_code("yeni@example.com")
+    assert len(code) == 6 and code.isdigit()
+
+    # Doğrulanmamış hesapla giriş reddedilir ve arayüz başlığı taşınır.
+    blocked = client.post(
+        "/auth/login", json={"email": "yeni@example.com", "password": "parola-123456"}
+    )
+    assert blocked.status_code == 403
+    assert blocked.headers.get("x-auth-status") == "email_not_verified"
+
+    # Kodla hesap doğrulanır ve oturum açılır.
+    verified = client.post("/auth/verify-email", json={"email": "yeni@example.com", "code": code})
+    assert verified.status_code == 200, verified.text
+    token_body = verified.json()
+    assert token_body["token_type"] == "bearer"
+    assert token_body["access_token"]
+    assert token_body["user"]["email"] == "yeni@example.com"
+    assert token_body["user"]["email_verified"] is True
+
+    # Doğrulandıktan sonra giriş serbest.
+    ok = client.post(
+        "/auth/login", json={"email": "yeni@example.com", "password": "parola-123456"}
+    )
+    assert ok.status_code == 200
 
 
 def test_register_duplicate_email_conflict(client, member):
@@ -250,6 +275,8 @@ def test_google_demo_login_creates_account(client):
     )
     assert response.status_code == 200
     assert response.json()["user"]["email"] == "google@example.com"
+    # Google hesabı kod sormadan doğrulanmış sayılır.
+    assert response.json()["user"]["email_verified"] is True
 
 
 def test_google_demo_login_is_idempotent(client):

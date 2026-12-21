@@ -48,12 +48,16 @@ export const STEPS: Step[] = [
 /** Değerleme akışının adımları (üst çubuktaki adım izleyicisi bunu kullanır). */
 export const FLOW_STEPS: Step[] = ['secim', 'kmy', 'rapor']
 
-// Kilometre kaydırma çubuğu: 0–400.000 km, 5.000 km adım.
+// Kilometre girişi: 0–400.000 km. Kullanıcı yazar (binlik nokta otomatik);
+// hazır değerler tek tıkla seçilebilir. Model yılı 1990–2027 aralığındadır.
 export const KM_MIN = 0
 export const KM_MAX = 400_000
 export const KM_STEP = 5_000
+/** Model yılı giriş sınırları (form doğrulaması ve ipucu metni). */
+export const YEAR_MIN = 1990
+export const YEAR_MAX = 2027
 
-// Hazır kilometre kısayolları (kaydırma çubuğunun yanında).
+// Hazır kilometre kısayolları.
 export const KM_PRESETS = [0, 50_000, 100_000, 150_000, 200_000, 300_000]
 
 // Değerleme sihirbazında İl / Şehir alanının başlangıç değeri. Modelin
@@ -83,7 +87,9 @@ export interface FlowState {
   kayitSayisi: number
   dusukVeri: boolean
   veriSetindeVar: boolean
-  // Kilometre, hasar ve il
+  // Kilometre, model yılı (opsiyonel düzeltme), hasar ve il.
+  // `yil` katalogdan gelir; kullanıcı Km & Hasar adımında yıl alanını
+  // değiştirirse yeni değer buraya yazılır ve tahmine gider.
   km: number
   agirHasar: boolean
   // Aracın bulunduğu il (lib/cities.ts listesinden). Modelin `city` özelliği

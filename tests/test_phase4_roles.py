@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import helpers
+
 # --- Ortam: uygulamayı import etmeden ÖNCE ayarlanmalı ----------------------
 _TMP_DB = tempfile.mktemp(suffix="_roller.db")
 _UPLOADS = Path(tempfile.mkdtemp(prefix="aracdeger_roller_"))
@@ -105,12 +107,13 @@ def _headers(token: str) -> dict[str, str]:
 
 
 def _register(client: TestClient, email: str, full_name: str | None = None) -> dict:
-    response = client.post(
-        "/auth/register",
-        json={"email": email, "password": PASSWORD, "full_name": full_name},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
+    """Kaydolur, yakalanan doğrulama kodunu girer ve ``TokenResponse`` döndürür.
+
+    Kayıt artık belirteç döndürmez (e-posta doğrulaması); testlerde kod
+    ``tests/conftest.py`` tarafından yakalanır ve burada girilir. Rol testleri
+    kullanıcıyı giriş yapmış (doğrulanmış) asker olarak bekler.
+    """
+    return helpers.register_and_verify(client, email, PASSWORD, full_name=full_name)
 
 
 def _set_role(email: str, role: str, dealer_name: str | None = None) -> None:
@@ -579,6 +582,8 @@ def _application_body(**overrides) -> dict:
         "vergi_no": "1234567890",
         "adres": "Atatürk Cad. No: 42, Şişli / İstanbul",
         "aciklama": "Yetkili galeri başvurusu",
+        # KVKK aydınlatma metni onayı zorunludur.
+        "kvkk_accepted": True,
     }
     body.update(overrides)
     return body
@@ -733,14 +738,22 @@ def test_application_rejects_invalid_tax_number(client):
         )
         assert response.status_code == 422, f"{bad!r} için 422 beklenir"
 
-    # 11 haneli TCKN ve kısa/opsiyonel açıklama kabul edilir.
+    # 11 haneli ama Mod-10 sağlaması tutmayan numara TCKN değildir → 422.
+    bad_tckn = client.post(
+        "/users/me/dealer-application",
+        json=_application_body(vergi_no="12345678901"),
+        headers=headers,
+    )
+    assert bad_tckn.status_code == 422, bad_tckn.text
+
+    # Mod-10 sağlaması geçerli TCKN ve kısa/opsiyonel açıklama kabul edilir.
     ok = client.post(
         "/users/me/dealer-application",
-        json=_application_body(vergi_no="12345678901", aciklama=None),
+        json=_application_body(vergi_no="12345678950", aciklama=None),
         headers=headers,
     )
     assert ok.status_code == 201, ok.text
-    assert ok.json()["vergi_no"] == "12345678901"
+    assert ok.json()["vergi_no"] == "12345678950"
     assert ok.json()["tax_or_note"] is None
 
 

@@ -276,6 +276,11 @@ export interface User {
    * numarasını eklemesi için yönlendirici bir uyarı gösterir.
    */
   needs_phone: boolean
+  /**
+   * E-posta doğrulandı mı? E-posta/şifre kayıtlarında 6 haneli kodla
+   * doğrulanana kadar `false`; Google hesapları ve eski hesaplar `true`.
+   */
+  email_verified: boolean
   is_active: boolean
   created_at: string
 }
@@ -304,6 +309,29 @@ export interface RegisterBody {
   full_name?: string | null
   phone?: string | null
   allow_phone_contact?: boolean
+}
+
+/**
+ * `POST /auth/register` yanıtı: belirteç **yok**. Hesap açıldı ve 6 haneli
+ * doğrulama kodu e-postaya gönderildi; kullanıcı önce kodu girmeli.
+ */
+export interface RegisterResponse {
+  email: string
+  verification_required: true
+  message: string
+  resend_after_seconds: number
+}
+
+/** `POST /auth/verify-email` gövdesi. */
+export interface VerifyEmailBody {
+  email: string
+  code: string
+}
+
+/** `POST /auth/resend-verification` yanıtı. */
+export interface ResendVerificationResponse {
+  message: string
+  resend_after_seconds: number
 }
 
 export interface LoginBody {
@@ -482,6 +510,8 @@ export interface DealerApplicationBody {
   vergi_no: string
   adres: string
   aciklama?: string | null
+  /** KVKK aydınlatma metni onayı — zorunlu; eksik/`false` ise API 422 döner. */
+  kvkk_accepted: boolean
 }
 
 export interface AdminUser {

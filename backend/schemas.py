@@ -215,6 +215,28 @@ class GoogleLoginRequest(BaseModel):
     id_token: str = Field(min_length=1, description="Google ID token (veya geliştirme demo belirteci)")
 
 
+class VerifyEmailRequest(BaseModel):
+    """``POST /auth/verify-email``: e-posta + 6 haneli kod."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+    @field_validator("code")
+    @classmethod
+    def _strip_code(cls, value: str) -> str:
+        return value.strip()
+
+
+class ResendVerificationRequest(BaseModel):
+    """``POST /auth/resend-verification``: yalnızca e-posta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
 class UserOut(BaseModel):
     """Giriş yapan kullanıcının **kendi** profili.
 
@@ -247,6 +269,9 @@ class UserOut(BaseModel):
     # Google ile giriş yapmış ve henüz telefon eklememiş kullanıcı için
     # arayüzde yönlendirici bir uyarı gösterilir (bkz. ``auth._user_out``).
     needs_phone: bool = False
+    # E-posta doğrulandı mı? E-posta/şifre kayıtlarında 6 haneli kodla
+    # doğrulanana kadar False; Google hesapları ve eski hesaplar True'dur.
+    email_verified: bool = True
     is_active: bool
     created_at: datetime
 
@@ -461,6 +486,29 @@ class SavedListingOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Kimlik numarası doğrulaması
+# ---------------------------------------------------------------------------
+def is_valid_tckn(value: str) -> bool:
+    """11 haneli T.C. Kimlik Numarasını Mod-10 sağlamasıyla denetler.
+
+    Kurallar: 11 rakam, ilk hane 0 olamaz; 10. hane
+    ``((d1+d3+d5+d7+d9)*7 - (d2+d4+d6+d8)) mod 10``; 11. hane ilk on hanenin
+    toplamının ``mod 10``'udur. Arayüzdeki kontrolün birebir karşılığıdır.
+    """
+    if not isinstance(value, str) or not re.fullmatch(r"\d{11}", value):
+        return False
+    if value[0] == "0":
+        return False
+    digits = [int(char) for char in value]
+    odd_sum = digits[0] + digits[2] + digits[4] + digits[6] + digits[8]
+    even_sum = digits[1] + digits[3] + digits[5] + digits[7]
+    tenth = (odd_sum * 7 - even_sum) % 10
+    if tenth != digits[9]:
+        return False
+    return sum(digits[:10]) % 10 == digits[10]
+
+
+# ---------------------------------------------------------------------------
 # Galeri başvurusu ve yönetim (Faz 3)
 # ---------------------------------------------------------------------------
 class DealerApplicationCreate(BaseModel):
@@ -479,6 +527,19 @@ class DealerApplicationCreate(BaseModel):
     vergi_no: str = Field(min_length=10, max_length=11)
     adres: str = Field(min_length=10, max_length=500)
     aciklama: str | None = Field(default=None, max_length=1000)
+    # KVKK aydınlatma metni onayı **zorunludur**: eksik veya False gelirse
+    # istek 422 ile reddedilir (true olmayan her değer reddedilir).
+    kvkk_accepted: bool = Field(
+        ...,
+        description="KVKK aydınlatma metnini okudum ve bilgilerimin işlenmesini onaylıyorum.",
+    )
+
+    @field_validator("kvkk_accepted")
+    @classmethod
+    def _accept_kvkk(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("KVKK aydınlatma metni onayı zorunludur.")
+        return True
 
     @field_validator("dealer_name")
     @classmethod
@@ -507,9 +568,12 @@ class DealerApplicationCreate(BaseModel):
     @field_validator("vergi_no")
     @classmethod
     def _clean_vergi_no(cls, value: str) -> str:
+        """VKN (10 hane) veya TCKN (11 hane, Mod-10 sağlaması geçerli)."""
         text = value.strip()
         if not re.fullmatch(r"\d{10,11}", text):
             raise ValueError("Vergi kimlik no (VKN/TCKN) yalnızca rakamlardan oluşmalı ve 10 veya 11 hane olmalı.")
+        if len(text) == 11 and not is_valid_tckn(text):
+            raise ValueError("11 haneli numara geçerli bir TCKN değil (Mod-10 sağlaması tutmuyor).")
         return text
 
     @field_validator("adres")

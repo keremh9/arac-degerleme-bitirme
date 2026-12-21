@@ -21,6 +21,7 @@ import type { CatalogOption } from '../api/types'
 import { DEFAULT_LISTING_FILTERS } from '../lib/listingFilters'
 import type { DamageChoice, ListingFilters } from '../lib/listingFilters'
 import { digitsOnly, formatKm, formatPriceInput } from '../lib/format'
+import { YEAR_MAX, YEAR_MIN } from '../lib/validators'
 
 export interface ListingFilterSidebarProps {
   /** Uygulanmış (sunucuya giden) filtreler. */
@@ -351,6 +352,20 @@ export function ListingFilterSidebar({
                   />
                 </div>
               </div>
+              <span
+                className="field-feedback"
+                data-tone={
+                  (draft.minYear && Number(draft.minYear) < YEAR_MIN) ||
+                  (draft.maxYear && Number(draft.maxYear) > YEAR_MAX)
+                    ? 'warn'
+                    : undefined
+                }
+              >
+                {(draft.minYear && Number(draft.minYear) < YEAR_MIN) ||
+                (draft.maxYear && Number(draft.maxYear) > YEAR_MAX)
+                  ? `Yıl ${YEAR_MIN}–${YEAR_MAX} aralığında olmalı.`
+                  : `${YEAR_MIN}–${YEAR_MAX} arası`}
+              </span>
             </fieldset>
 
             {/* --- Kilometre ------------------------------------------------ */}

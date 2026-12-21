@@ -45,6 +45,22 @@ class Settings(BaseSettings):
     # devreye girer (yalnızca development ortamında izin verilir).
     google_client_id: str | None = None
 
+    # --- E-posta (OTP) ----------------------------------------------------
+    # ``SMTP_HOST`` ve ``SMTP_USER`` tanımlıysa doğrulama kodları gerçek SMTP
+    # ile gönderilir (STARTTLS). Tanımlı değilse geliştirme modunda kod
+    # backend günlüğüne yazılır; testler de bu yolu kullanır.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_pass: str | None = None
+    # Gönderen adı sabittir ("Araç Değer"); adres SMTP_USER'dır.
+    smtp_from_name: str = "Araç Değer"
+
+    # --- E-posta doğrulama kodları (OTP) ----------------------------------
+    email_code_ttl_minutes: int = 10
+    email_code_max_attempts: int = 5
+    email_code_resend_seconds: int = 60
+
     # --- Yüklenen dosyalar ------------------------------------------------
     # İlan fotoğrafları bu klasörün ``listings/`` alt klasörüne yazılır ve
     # ``/uploads`` yolundan statik olarak sunulur. Testler geçici bir klasöre

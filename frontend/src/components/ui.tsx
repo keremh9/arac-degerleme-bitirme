@@ -66,6 +66,40 @@ export function SkeletonBlock({ label = 'Yükleniyor' }: { label?: string }) {
 }
 
 // ---------------------------------------------------------------------------
+// İlan kartı iskeleti
+// ---------------------------------------------------------------------------
+// Vitrin yüklenirken gerçek kartın yerini alır: kapak sabit 16/10 orandadır
+// (kart zıplamaz), altında üç satır parıltı durur. Konteyner `role=status`
+// taşır; içindeki parçalar dekoratiftir. `aria-hidden` gerçek kartlar
+// gelince listeden kaldırıldığında ekran okuyucu yalnızca gerçek içeriği görür.
+export function ListingSkeletonCard() {
+  return (
+    <div className="listing-card card listing-skeleton" aria-hidden="true">
+      <div className="listing-media skeleton-surface" />
+      <div className="listing-body">
+        <div className="skeleton-line skeleton-surface" data-width="medium" />
+        <div className="skeleton-line skeleton-surface" data-width="wide" />
+        <div className="listing-skeleton-foot">
+          <div className="skeleton-line skeleton-surface" data-width="short" />
+          <div className="skeleton-line skeleton-surface" data-width="short" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Vitrinin yükleme hâli: sabit oranlı N adet kart iskeleti. */
+export function ListingSkeletonGrid({ count = 8 }: { count?: number }) {
+  return (
+    <div className="listing-grid" role="status" aria-live="polite" aria-label="İlanlar yükleniyor">
+      {Array.from({ length: count }, (_, index) => (
+        <ListingSkeletonCard key={index} />
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Durum kutuları
 // ---------------------------------------------------------------------------
 export function EmptyState({

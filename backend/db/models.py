@@ -15,6 +15,8 @@
   kullanım analizi için.
 * ``dealer_applications`` — bireysel üyelerin onaylı galeri hesabına geçiş
   başvurusu (Faz 3 yetkilendirmesi).
+* ``email_verification_codes`` — kayıtta e-postaya gönderilen 6 haneli
+  tek kullanımlık doğrulama kodları (hash'lenmiş, süreli, deneme sayacı).
 """
 
 from __future__ import annotations
@@ -110,12 +112,22 @@ class User(Base):
     # gibi rıza gerektirmez. Boş bırakılırsa detayda adres satırı çizilmez.
     dealer_address: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
+    # --- E-posta doğrulaması ------------------------------------------------
+    # E-posta/şifre kayıtlarında False başlar ve 6 haneli kodla doğrulanınca
+    # True olur. Google ile giriş yapan kullanıcılar Google adresi zaten
+    # doğruladığı için otomatik True'dur. Göçle eklenen mevcut hesaplar
+    # doğrulanmış (1) sayılır; kimse dışarıda kalmasın.
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     listings: Mapped[list[Listing]] = relationship(back_populates="owner", cascade="all, delete-orphan")
     saved: Mapped[list[SavedListing]] = relationship(back_populates="user", cascade="all, delete-orphan")
     dealer_applications: Mapped[list[DealerApplication]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    verification_codes: Mapped[list[EmailVerificationCode]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
@@ -269,3 +281,35 @@ class DealerApplication(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
 
     user: Mapped[User] = relationship(back_populates="dealer_applications")
+
+
+class EmailVerificationCode(Base):
+    """Bir kullanıcı için gönderilmiş tek kullanımlık doğrulama kodu.
+
+    Kod **düz metin saklanmaz**: PBKDF2 ile tuzlanıp hash'lenir. Satır
+    oluşturulduğu anda ``expires_at`` (varsayılan 10 dk) hesaplanır ve kaç
+    yanlış deneme yapıldığı ``attempts`` alanında tutulur. Doğrulama başarılı
+    olduğunda kullanıcının tüm kodları silinir; yeni kod istenirse eski
+    kullanılmamış kodlar geçersiz kılınır (``superseded`` / silinir).
+
+    Neden ayrı tablo? Tek kullanımlık kodların geçmişi denetlenebilir kalır
+    ve yeni kod göndermek kullanıcı satırını değiştirmek zorunda kalmaz.
+    """
+
+    __tablename__ = "email_verification_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    # ``hash_password`` biçimiyle aynı: pbkdf2_sha256$<iterasyon>$<tuz>$<hash>.
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Kaç yanlış deneme yapıldı? Sınır aşılınca kod kullanılamaz olur.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Kodun üretildiği an; yeniden gönderme (60 sn) bekleme süresi buradan
+    # hesaplanır ve yeni kod eskisinin yerine geçer.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+    user: Mapped[User] = relationship(back_populates="verification_codes")

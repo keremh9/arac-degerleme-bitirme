@@ -1,4 +1,20 @@
-"""Kimlik doğrulama uç noktaları: kayıt, giriş, Google girişi, profil."""
+"""Kimlik doğrulama uç noktaları: kayıt, e-posta doğrulama (OTP), giriş, Google, profil.
+
+Kayıt akışı (e-posta doğrulama):
+    1. ``POST /auth/register`` hesabı ``email_verified = False`` açar, 6 haneli
+       tek kullanımlık kod üretir (10 dk) ve CID gömülü logolu e-postayla
+       gönderir. Yanıt **belirteç içermez**: kullanıcı önce e-postasını
+       doğrulamalıdır.
+    2. ``POST /auth/verify-email`` kod doğruysa hesabı doğrular ve oturum
+       belirtecini döndürür (kullanıcı doğrudan giriş yapmış olur).
+    3. ``POST /auth/resend-verification`` yeni kod gönderir (60 sn sınırı).
+    4. Doğrulanmamış hesapla ``POST /auth/login`` denenirse 403 döner ve
+       yanıt başlığında ``X-Auth-Status: email_not_verified`` taşınır; arayüz
+       kullanıcıyı aynı kod ekranına alır.
+
+Google ile giriş yapan kullanıcılar Google adresini zaten doğruladığı için
+``email_verified = True`` olur ve onlara kod sorulmaz.
+"""
 
 from __future__ import annotations
 
@@ -15,8 +31,10 @@ from backend.schemas import (
     LoginRequest,
     ProfileUpdateRequest,
     RegisterRequest,
+    ResendVerificationRequest,
     TokenResponse,
     UserOut,
+    VerifyEmailRequest,
 )
 from backend.security import (
     GoogleAuthError,
@@ -25,11 +43,37 @@ from backend.security import (
     verify_google_id_token,
     verify_password,
 )
-from backend.services import roles
+from backend.services import email_sender, email_verification, roles
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Doğrulanmamış hesapla giriş denendiğinde yanıt başlığı. Arayüz bu başlığı
+# görünce hata mesajı göstermek yerine kod doğrulama ekranını açar.
+NOT_VERIFIED_HEADER = "X-Auth-Status"
+NOT_VERIFIED_VALUE = "email_not_verified"
+
+
+def _not_verified_error(email: str, db=None, user=None) -> HTTPException:
+    """Doğrulanmamış hesap için 403: arayüz kod ekranına yönlendirir.
+
+    ``X-Resend-After`` başlığı, yeni kod istenmeden önce beklenmesi gereken
+    kalan saniyedir (60 sn sınırı); arayüz geri sayımı bununla başlatır.
+    """
+    headers = {NOT_VERIFIED_HEADER: NOT_VERIFIED_VALUE, "X-Auth-Email": email}
+    if db is not None and user is not None:
+        wait = email_verification.resend_wait_seconds(db, user)
+        if wait > 0:
+            headers["X-Resend-After"] = str(wait)
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "E-posta adresiniz henüz doğrulanmadı. Kayıt sırasında gönderilen "
+            "6 haneli doğrulama kodunu girin."
+        ),
+        headers=headers,
+    )
 
 
 def _user_out(user: User, db=None) -> UserOut:
@@ -84,12 +128,14 @@ def _get_user_by_email(db, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email.lower().strip()))
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
-    """E-posta ve şifreyle yeni hesap oluşturur.
+@router.post("/register", status_code=status.HTTP_201_CREATED, summary="Kayıt ol (e-posta doğrulaması gerekir)")
+def register(payload: RegisterRequest, db: DbSession) -> dict:
+    """E-posta ve şifreyle yeni hesap oluşturur ve doğrulama kodu gönderir.
 
-    Aynı e-posta zaten kayıtlıysa 409 döner. E-posta doğrulaması **yapılmaz**
-    (kapsam dışı); şifre PBKDF2 ile hashlenerek saklanır.
+    Aynı e-posta zaten kayıtlıysa 409 döner. Hesap ``email_verified = False``
+    açılır; 6 haneli tek kullanımlık kod (10 dk) e-postayla gönderilir.
+    **Belirteç dönmez**: kullanıcı önce ``POST /auth/verify-email`` ile
+    kodunu doğrular. Şifre PBKDF2 ile hashlenerek saklanır.
     """
     email = payload.email.lower().strip()
 
@@ -107,16 +153,124 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
         # İzin yalnızca numara kayıtlıysa anlamlıdır; numara yoksa bayrak
         # açık kalsa bile ilan yanıtlarında numara üretilmez.
         allow_phone_contact=bool(payload.allow_phone_contact and payload.phone),
+        email_verified=False,
     )
     db.add(user)
+    db.flush()
+
+    code = email_verification.issue_code(db, user)
     db.commit()
     db.refresh(user)
 
     # Kurucu süper yönetici ilk kez kayıt oluyorsa rolü burada atanır.
     roles.sync_user_role(db, user)
 
-    logger.info("Yeni kullanıcı kaydı: id=%s rol=%s", user.id, user.role)
+    # Kod e-posta ile gider; SMTP tanımlı değilse geliştirme günlüğüne yazılır.
+    sent = email_sender.send_verification_email(email, code)
+
+    logger.info(
+        "Yeni kullanıcı kaydı: id=%s rol=%s e-posta_gönderildi=%s",
+        user.id,
+        user.role,
+        sent,
+    )
+    settings = get_settings()
+    return {
+        "email": email,
+        "verification_required": True,
+        "message": (
+            f"E-posta adresinize 6 haneli doğrulama kodu gönderildi. "
+            f"Kod {settings.email_code_ttl_minutes} dakika geçerlidir."
+        ),
+        "resend_after_seconds": settings.email_code_resend_seconds,
+    }
+
+
+@router.post("/verify-email", response_model=TokenResponse, summary="E-posta doğrulama kodunu onayla")
+def verify_email(payload: VerifyEmailRequest, db: DbSession) -> TokenResponse:
+    """6 haneli kodu doğrular; başarılıysa hesabı doğrular ve giriş yaptırır.
+
+    Hatalı, süresi dolmuş veya deneme sınırı aşılmış kod 400 döner. Kod
+    kullanıcı **yoksa da** aynı genel mesaj döner (kullanıcı numaralandırması
+    önlenir).
+    """
+    user = _get_user_by_email(db, payload.email)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Doğrulama kodu hatalı veya süresi doldu.",
+        )
+
+    if user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu e-posta adresi zaten doğrulanmış. Giriş yapabilirsiniz.",
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Hesap devre dışı bırakılmış.",
+        )
+
+    result = email_verification.verify_code(db, user, payload.code.strip())
+    if not result.ok:
+        status_code = (
+            status.HTTP_429_TOO_MANY_REQUESTS
+            if result.reason == "locked"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=status_code, detail=result.message or "Doğrulama kodu hatalı.")
+
+    roles.sync_user_role(db, user)
     return _token_response(user, db)
+
+
+@router.post("/resend-verification", summary="Doğrulama kodunu yeniden gönder")
+def resend_verification(payload: ResendVerificationRequest, db: DbSession) -> dict:
+    """Yeni bir 6 haneli kod üretip gönderir.
+
+    * Son koddan bu yana 60 saniye geçmediyse **429** ve ``Retry-After``
+      başlığı ile kalan saniye döner.
+    * Hesap zaten doğrulanmışsa 409 döner.
+    * E-posta kayıtlı değilse de 200 ve genel mesaj döner (kullanıcı
+      numaralandırması önlenir); kod gönderilmez.
+
+    200 yanıtı ``{message, resend_after_seconds}`` taşır; arayüz geri sayımı
+    bu değerle başlatır.
+    """
+    settings = get_settings()
+    email = payload.email.lower().strip()
+    user = _get_user_by_email(db, email)
+
+    if user is None:
+        return {
+            "message": "Bu e-posta adresi kayıtlıysa yeni bir doğrulama kodu gönderildi.",
+            "resend_after_seconds": settings.email_code_resend_seconds,
+        }
+
+    if user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu e-posta adresi zaten doğrulanmış. Giriş yapabilirsiniz.",
+        )
+
+    wait = email_verification.resend_wait_seconds(db, user)
+    if wait > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Yeni kod için lütfen {wait} saniye bekleyin.",
+            headers={"Retry-After": str(wait)},
+        )
+
+    code = email_verification.issue_code(db, user)
+    db.commit()
+    email_sender.send_verification_email(email, code)
+    logger.info("Doğrulama kodu yeniden gönderildi: kullanıcı=%s", user.id)
+    return {
+        "message": "Yeni doğrulama kodu e-posta adresinize gönderildi.",
+        "resend_after_seconds": settings.email_code_resend_seconds,
+    }
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -140,6 +294,11 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Hesap devre dışı bırakılmış.",
         )
+
+    if not user.email_verified:
+        # Doğrulanmamış hesap: belirteç verilmez. Arayüz başlığı görüp kod
+        # ekranını açar (kayıt sonrası aynı ekran).
+        raise _not_verified_error(user.email, db, user)
 
     # Süper yönetici kilidi: her girişte rol kurala göre tazelenir.
     roles.sync_user_role(db, user)
@@ -177,6 +336,8 @@ def google_login(payload: GoogleLoginRequest, db: DbSession) -> TokenResponse:
             email=email,
             full_name=identity.get("name"),
             google_sub=google_sub,
+            # Google adresi Google tarafından doğrulanmıştır: kod sorulmaz.
+            email_verified=True,
         )
         db.add(user)
         db.commit()
@@ -186,6 +347,11 @@ def google_login(payload: GoogleLoginRequest, db: DbSession) -> TokenResponse:
         changed = False
         if user.google_sub is None:
             user.google_sub = google_sub
+            changed = True
+        # Google hesabıyla eşleşen yerel hesap varsa e-posta sahipliği
+        # Google tarafından kanıtlanmıştır; doğrulanmamış kalmasın.
+        if not user.email_verified:
+            user.email_verified = True
             changed = True
         if user.full_name is None and identity.get("name"):
             user.full_name = identity["name"]

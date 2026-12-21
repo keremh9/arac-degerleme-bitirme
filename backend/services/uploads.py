@@ -40,6 +40,13 @@ _SIGNATURES: list[tuple[bytes, str]] = [
 # Tarayıcıya dönen URL öneki. Statik sunum ``/uploads`` altına bağlanır.
 UPLOAD_URL_PREFIX = "/uploads/listings"
 
+# Demo ilan fotoğrafları: `scripts/seed_demo_listings.py` tarafından
+# `backend/uploads/demo/` klasörüne indirilen paylaşılan görseller.
+# Birden çok demo ilanı aynı görseli gösterebildiği için **silinmezler**;
+# yalnızca okuma/doğrulama listesine kabul edilir (düzenleme formu mevcut
+# URL'leri geri gönderebilir).
+DEMO_URL_PREFIX = "/uploads/demo"
+
 # Galeri logoları ayrı klasöre yazılır: ilan fotoğraflarıyla karışmaz ve
 # ilan silme temizliği logolara dokunmaz.
 LOGO_URL_PREFIX = "/uploads/logos"
@@ -67,6 +74,18 @@ def logos_dir() -> Path:
     return path
 
 
+def demo_dir() -> Path:
+    """Demo ilan fotoğraflarının klasörü."""
+    path = uploads_root() / "demo"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def is_demo_url(url: str | None) -> bool:
+    """URL demo klasöründeki paylaşılan bir görseli mi işaret ediyor?"""
+    return isinstance(url, str) and url.startswith(f"{DEMO_URL_PREFIX}/")
+
+
 def sniff_extension(data: bytes) -> str | None:
     """Dosyanın ilk baytlarından uzantıyı bulur; tanınmıyorsa ``None``.
 
@@ -90,26 +109,40 @@ def save_photo(data: bytes, extension: str) -> str:
 
 
 def resolve_local_path(url: str) -> Path | None:
-    """``/uploads/listings/<ad>`` URL'sini disk yoluna çevirir.
+    """``/uploads/listings/<ad>`` veya ``/uploads/demo/<ad>`` URL'sini disk yoluna çevirir.
 
-    Klasör dışına çıkan (``..``, alt klasör) veya bu öneki taşımayan değerler
-    için ``None`` döner; böylece yalnızca kendi ürettiğimiz dosyalara dokunulur.
+    Klasör dışına çıkan (``..``, alt klasör) veya bu önekleri taşımayan
+    değerler için ``None`` döner; böylece yalnızca kendi ürettiğimiz
+    dosyalara dokunulur. Demo öneki okuma/doğrulama içindir; silme işlemi
+    (``delete_photos``) ona dokunmaz.
     """
-    if not isinstance(url, str) or not url.startswith(f"{UPLOAD_URL_PREFIX}/"):
+    if not isinstance(url, str):
         return None
-    name = url[len(UPLOAD_URL_PREFIX) + 1 :]
+    if url.startswith(f"{UPLOAD_URL_PREFIX}/"):
+        folder = listings_dir()
+        prefix = UPLOAD_URL_PREFIX
+    elif url.startswith(f"{DEMO_URL_PREFIX}/"):
+        folder = demo_dir()
+        prefix = DEMO_URL_PREFIX
+    else:
+        return None
+    name = url[len(prefix) + 1 :]
     if "/" in name or "\\" in name or name in {"", ".", ".."}:
         return None
-    return listings_dir() / name
+    return folder / name
 
 
 def delete_photos(urls: Iterable[str]) -> int:
     """Verilen URL'lere ait fotoğrafları diskten siler; silinen sayısını döndürür.
 
-    Dosya zaten yoksa sessizce atlanır (idempotent).
+    Dosya zaten yoksa sessizce atlanır (idempotent). Demo görselleri
+    paylaşılan olduğu için atlanır: bir demo ilanı silindiğinde diğer demo
+    ilanların fotoğrafları kırılmamalıdır.
     """
     removed = 0
     for url in urls:
+        if is_demo_url(url):
+            continue
         path = resolve_local_path(url)
         if path is None:
             continue

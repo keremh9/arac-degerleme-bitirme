@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import helpers
+
 # --- Ortam: uygulamayı import etmeden ÖNCE ayarlanmalı ----------------------
 _TMP_DB = tempfile.mktemp(suffix="_faz2.db")
 _UPLOADS = Path(tempfile.mkdtemp(prefix="aracdeger_uploads_"))
@@ -128,23 +130,18 @@ def client():
 
 @pytest.fixture(scope="module")
 def member(client) -> dict:
-    response = client.post(
-        "/auth/register",
-        json={"email": "satici@example.com", "password": "guclu-parola-123", "full_name": "Satıcı"},
+    # Kayıt doğrulama kodu ister; testte kod yakalanıp girilir (tests/helpers).
+    body = helpers.register_and_verify(
+        client, "satici@example.com", "guclu-parola-123", full_name="Satıcı"
     )
-    assert response.status_code == 201, response.text
     _promote_to_dealer("satici@example.com")
-    return {"headers": {"Authorization": f"Bearer {response.json()['access_token']}"}}
+    return {"headers": {"Authorization": f"Bearer {body['access_token']}"}}
 
 
 @pytest.fixture(scope="module")
 def other_member(client) -> dict:
-    response = client.post(
-        "/auth/register",
-        json={"email": "baskasi@example.com", "password": "guclu-parola-456"},
-    )
-    assert response.status_code == 201, response.text
-    return {"headers": {"Authorization": f"Bearer {response.json()['access_token']}"}}
+    body = helpers.register_and_verify(client, "baskasi@example.com", "guclu-parola-456")
+    return {"headers": {"Authorization": f"Bearer {body['access_token']}"}}
 
 
 def _upload(client, headers: dict | None, files: list[tuple[str, bytes, str]]):

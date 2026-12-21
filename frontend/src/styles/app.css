@@ -5648,3 +5648,224 @@
     width: 100%;
   }
 }
+
+/* ===========================================================================
+   12. E-posta doğrulama (OTP), KVKK modalı, akıllı doğrulamalar ve
+       arayüz iyileştirmeleri
+   ---------------------------------------------------------------------------
+   Tüm kurallar yalnızca tema belirteçlerini kullanır; aydınlık ve gece
+   modunda aynı çizim geçerlidir.
+   =========================================================================== */
+
+/* --- Tek satırlık alan geri bildirimi (doğrulama) ------------------------ */
+.field-feedback {
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+  color: var(--ink-faint);
+}
+
+.field-feedback[data-tone='ok'] {
+  color: var(--positive);
+  font-weight: var(--weight-semibold);
+}
+
+.field-feedback[data-tone='warn'] {
+  color: var(--negative);
+  font-weight: var(--weight-semibold);
+}
+
+/* --- OTP kod alanı -------------------------------------------------------- */
+.otp-input {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.42em;
+  text-align: center;
+  padding-left: calc(var(--space-4) + 0.42em);
+  font-variant-numeric: tabular-nums;
+}
+
+.otp-resend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.otp-resend-row .link-btn:disabled {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* Kayıt / başvuru formundaki zorunlu KVKK onay satırı: bağlantılar düğme
+   görünümlü metindir, satırın tamamı tıklanabilir. */
+.legal-check .link-btn {
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* --- Yasal metin penceresi (LegalModal) ----------------------------------- */
+.modal-legal {
+  max-width: 680px;
+}
+
+.modal-legal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
+.legal-doc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.legal-summary {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-md);
+  background: var(--brand-wash);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--brand-deep);
+}
+
+.legal-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.legal-heading {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.legal-paragraph {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--ink-soft);
+}
+
+.legal-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* --- Footer yasal bağlantıları -------------------------------------------- */
+.footer-legal-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.footer-legal-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.footer-legal-sep {
+  color: var(--ink-faint);
+}
+
+.footer-legal-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-legal-link:hover {
+  color: var(--ink);
+}
+
+/* --- İlan kartı iskeleti (sabit 16/10 kapak oranı) ------------------------ */
+.listing-skeleton {
+  cursor: default;
+  pointer-events: none;
+}
+
+.listing-skeleton .listing-media {
+  aspect-ratio: 16 / 10;
+  min-height: 140px;
+}
+
+.skeleton-surface {
+  background: linear-gradient(
+    90deg,
+    var(--ground-deep) 0%,
+    var(--skeleton-mid) 50%,
+    var(--ground-deep) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1400ms ease-in-out infinite;
+}
+
+.listing-skeleton .listing-body {
+  gap: var(--space-3);
+}
+
+.listing-skeleton-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.listing-skeleton-foot .skeleton-line {
+  flex: 1 1 0;
+}
+
+/* --- Filtre çipleri: "Temizle" çipi nötr vurguda -------------------------- */
+.filter-chip-clear {
+  border-color: var(--line-strong);
+  background: var(--panel);
+  color: var(--ink-soft);
+}
+
+.filter-chip-clear:hover {
+  background: var(--ground-deep);
+  color: var(--ink);
+}
+
+/* --- Km & yıl giriş alanları ---------------------------------------------- */
+.km-entry-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.km-entry-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
+  gap: var(--space-4);
+}
+
+.km-entry-input {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 599px) {
+  .km-entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

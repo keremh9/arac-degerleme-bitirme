@@ -29,10 +29,13 @@ import type {
   PredictBody,
   ProfileUpdateBody,
   RegisterBody,
+  RegisterResponse,
+  ResendVerificationResponse,
   Role,
   SavedListing,
   TokenResponse,
   User,
+  VerifyEmailBody,
 } from './types'
 import { getToken } from '../state/session'
 
@@ -49,12 +52,23 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.repl
 export class ApiError extends TypeError {
   readonly status: number
   readonly detail: unknown
+  /** `X-Auth-Status` başlığı (örn. `email_not_verified`) — yoksa null. */
+  readonly authStatus: string | null
+  /** `Retry-After` başlığı (saniye) — 429 yanıtlarında dolu olabilir. */
+  readonly retryAfter: number | null
 
-  constructor(message: string, status: number, detail: unknown = null) {
+  constructor(
+    message: string,
+    status: number,
+    detail: unknown = null,
+    headers?: { authStatus?: string | null; retryAfter?: number | null },
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.detail = detail
+    this.authStatus = headers?.authStatus ?? null
+    this.retryAfter = headers?.retryAfter ?? null
   }
 }
 
@@ -77,6 +91,8 @@ const FIELD_LABELS: Record<string, string> = {
   marka: 'Marka',
   yil: 'Yıl',
   seviye: 'Seviye',
+  kvkk_accepted: 'KVKK onayı',
+  code: 'Doğrulama kodu',
 }
 
 interface ValidationItem {
@@ -93,9 +109,19 @@ async function toApiError(response: Response): Promise<ApiError> {
     detail = null
   }
 
+  // Kimlik/rate-limit başlıkları: arayüz buna göre kod ekranını açar veya
+  // "Tekrar Gönder" sayacını başlatır.
+  const authStatus = response.headers.get('X-Auth-Status')
+  const retryRaw = response.headers.get('Retry-After') ?? response.headers.get('X-Resend-After')
+  const retryHeader = Number(retryRaw)
+  const meta = {
+    authStatus,
+    retryAfter: Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : null,
+  }
+
   // Dizgi detay doğrudan kullanıcıya gösterilebilir (örn. 422 katalog hatası).
   if (typeof detail === 'string' && detail.trim()) {
-    return new ApiError(detail, response.status, detail)
+    return new ApiError(detail, response.status, detail, meta)
   }
 
   if (Array.isArray(detail) && detail.length > 0) {
@@ -103,13 +129,16 @@ async function toApiError(response: Response): Promise<ApiError> {
     for (const raw of detail as ValidationItem[]) {
       const field = Array.isArray(raw.loc) ? raw.loc[raw.loc.length - 1] : undefined
       const label = typeof field === 'string' ? (FIELD_LABELS[field] ?? field) : null
-      const message = typeof raw.msg === 'string' ? raw.msg : 'geçersiz değer'
+      let message = typeof raw.msg === 'string' ? raw.msg : 'geçersiz değer'
+      // Pydantic'in İngilizce "Value error, …" öneki Türkçe mesajı gölgelemesin.
+      message = message.replace(/^Value error,\s*/i, '')
       parts.push(label ? `${label}: ${message}` : message)
     }
     return new ApiError(
       `Gönderilen değerler geçersiz — ${parts.join('; ')}`,
       response.status,
       detail,
+      meta,
     )
   }
 
@@ -360,8 +389,20 @@ export const marketApi = {
 
 // --- Üyelik ----------------------------------------------------------------
 export const authApi = {
+  /** Kayıt: belirteç dönmez; doğrulama kodu e-postaya gönderilir. */
   register: (body: RegisterBody) =>
-    request<TokenResponse>('/auth/register', { method: 'POST', body }),
+    request<RegisterResponse>('/auth/register', { method: 'POST', body }),
+
+  /** 6 haneli kodu onaylar; başarılıysa oturum belirtecini döndürür. */
+  verifyEmail: (body: VerifyEmailBody) =>
+    request<TokenResponse>('/auth/verify-email', { method: 'POST', body }),
+
+  /** Yeni doğrulama kodu ister (sunucu 60 sn sınırı uygular). */
+  resendVerification: (email: string) =>
+    request<ResendVerificationResponse>('/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
+    }),
 
   login: (body: LoginBody) =>
     request<TokenResponse>('/auth/login', { method: 'POST', body }),

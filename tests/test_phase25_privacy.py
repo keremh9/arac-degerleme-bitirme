@@ -20,6 +20,8 @@ import tempfile
 
 import pytest
 
+from tests import helpers
+
 # --- Ortam: uygulamayı import etmeden ÖNCE ayarlanmalı ----------------------
 _TMP_DB = tempfile.mktemp(suffix="_faz25.db")
 _UPLOADS = tempfile.mkdtemp(prefix="aracdeger_uploads25_")
@@ -87,14 +89,13 @@ def client():
 
 
 def _register(client, email: str, full_name: str, **extra) -> dict:
-    response = client.post(
-        "/auth/register",
-        json={"email": email, "password": "guclu-parola-123", "full_name": full_name, **extra},
+    # Kayıt doğrulama kodu ister; testte kod yakalanıp girilir (tests/helpers).
+    body = helpers.register_and_verify(
+        client, email, "guclu-parola-123", full_name=full_name, **extra
     )
-    assert response.status_code == 201, response.text
     return {
-        "headers": {"Authorization": f"Bearer {response.json()['access_token']}"},
-        "user": response.json()["user"],
+        "headers": {"Authorization": f"Bearer {body['access_token']}"},
+        "user": body["user"],
     }
 
 

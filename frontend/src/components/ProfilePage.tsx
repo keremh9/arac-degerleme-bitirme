@@ -29,6 +29,10 @@ import type { Role, User } from '../api/types'
 import type { ReactNode } from 'react'
 import { useSession } from '../state/session'
 import type { SessionValue } from '../state/session'
+import { plateCityFromBelge } from '../lib/plateCodes'
+import { maskPhoneInput, phoneFeedback, taxNumberFeedback } from '../lib/validators'
+import { LegalModal } from './LegalModal'
+import type { LegalDocKey } from '../lib/legal'
 
 export interface ProfilePageProps {
   onChange?: () => void
@@ -119,7 +123,12 @@ function ProfileContent({
   const [applicationName, setApplicationName] = useState(user.dealer_name ?? '')
   const [applicationYetki, setApplicationYetki] = useState('')
   const [applicationVergiDairesi, setApplicationVergiDairesi] = useState('')
+  // VKN/TCKN: yalnızca rakam; yapıştırılan metindeki ayırıcılar da atılır.
   const [applicationVergiNo, setApplicationVergiNo] = useState('')
+  const updateVergiNo = (raw: string) => {
+    setApplicationVergiNo(raw.replace(/\D/g, '').slice(0, 11))
+    clearFieldError('vergi_no')
+  }
   // Adres, onaylı galeri hesabında zaten doluysa hazır gelir.
   const [applicationAdres, setApplicationAdres] = useState(user.dealer_address ?? '')
   const [applicationNote, setApplicationNote] = useState('')
@@ -130,6 +139,11 @@ function ProfileContent({
   >({})
   const [applicationBusy, setApplicationBusy] = useState(false)
   const [applicationSent, setApplicationSent] = useState(false)
+  // Zorunlu KVKK onayı: işaretlenmeden başvuru gönderilemez.
+  const [applicationKvkk, setApplicationKvkk] = useState(false)
+  const [applicationKvkkError, setApplicationKvkkError] = useState<string | null>(null)
+  // Başvuru formundan açılan yasal belge (KVKK Aydınlatma Metni).
+  const [legalDoc, setLegalDoc] = useState<LegalDocKey | null>(null)
 
   // Logo durumu her iki biçimde de ortak: `user.dealer_logo_url` sunucudaki
   // güncel adresi taşır.
@@ -170,6 +184,11 @@ function ProfileContent({
   useEffect(() => {
     if (!phone.trim() && allowPhone) setAllowPhone(false)
   }, [phone, allowPhone])
+
+  // --- Anlık doğrulama geri bildirimleri (tek satırlık) --------------------
+  const phoneStatus = phoneFeedback(phone)
+  const taxStatus = taxNumberFeedback(applicationVergiNo)
+  const plateStatus = plateCityFromBelge(applicationYetki)
 
   const submitProfile = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -293,6 +312,12 @@ function ProfileContent({
     setFormOpen(false)
   }
 
+  const openApplicationFormReset = () => {
+    setApplicationKvkk(false)
+    setApplicationKvkkError(null)
+    openApplicationForm()
+  }
+
   const clearFieldError = (field: ApplicationField) => {
     setApplicationFieldErrors((prev) => {
       if (!prev[field]) return prev
@@ -327,11 +352,19 @@ function ProfileContent({
     if (applicationAdres.trim().length < 10) {
       errors.adres = 'İşyeri / galeri adresi en az 10 karakter olmalı.'
     }
+    if (vergiNo.length === 11 && taxStatus && !taxStatus.ok) {
+      errors.vergi_no = 'Geçersiz TCKN. Lütfen numarayı kontrol edin.'
+    }
     setApplicationFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
       setApplicationError('Lütfen zorunlu alanları eksiksiz doldurun.')
       return
     }
+    if (!applicationKvkk) {
+      setApplicationKvkkError('Başvuruyu göndermek için KVKK aydınlatma metnini onaylamalısınız.')
+      return
+    }
+    setApplicationKvkkError(null)
 
     setApplicationBusy(true)
     setApplicationError(null)
@@ -343,6 +376,7 @@ function ProfileContent({
         vergi_no: vergiNo,
         adres: applicationAdres.trim(),
         aciklama: applicationNote.trim() || null,
+        kvkk_accepted: applicationKvkk,
       })
       setApplicationSent(true)
       setFormOpen(false)
@@ -432,12 +466,22 @@ function ProfileContent({
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="0532 123 45 67"
+                placeholder="05XX XXX XX XX"
                 value={phone}
-                maxLength={30}
+                maxLength={13}
                 disabled={saving}
-                onChange={(event) => setPhone(event.target.value)}
+                aria-invalid={phoneStatus && !phoneStatus.ok ? true : undefined}
+                aria-describedby="profil-telefon-geri-bildirim"
+                onChange={(event) => setPhone(maskPhoneInput(event.target.value))}
               />
+              <span
+                className="field-feedback"
+                id="profil-telefon-geri-bildirim"
+                data-tone={phoneStatus ? (phoneStatus.ok ? 'ok' : 'warn') : undefined}
+                aria-live="polite"
+              >
+                {phoneStatus ? phoneStatus.text : '05XX XXX XX XX biçiminde cep numarası.'}
+              </span>
             </div>
 
             <label className="check-row" htmlFor="profil-telefon-izin">
@@ -633,7 +677,7 @@ function ProfileContent({
                       <button
                         type="button"
                         className="btn btn-primary"
-                        onClick={openApplicationForm}
+                        onClick={openApplicationFormReset}
                       >
                         {applicationStatus === 'rejected'
                           ? 'Yeniden Başvur'
@@ -701,6 +745,17 @@ function ProfileContent({
                             Ticaret İl Müdürlüğü&apos;nden alınan ikinci el motorlu kara taşıtı
                             ticareti yetki belgesi no
                           </span>
+                          {plateStatus ? (
+                            <span
+                              className="field-feedback"
+                              data-tone={plateStatus.ok ? 'ok' : 'warn'}
+                              aria-live="polite"
+                            >
+                              {plateStatus.ok
+                                ? `✓ ${plateStatus.city} (İl kodu ${plateStatus.code})`
+                                : `Geçersiz il kodu (${plateStatus.code}) — 01–81 arası olmalı.`}
+                            </span>
+                          ) : null}
                           {applicationFieldErrors.yetki_belgesi_no ? (
                             <span className="field-error" id="basvuru-yetki-hata" role="alert">
                               {applicationFieldErrors.yetki_belgesi_no}
@@ -753,11 +808,17 @@ function ProfileContent({
                             aria-describedby={
                               applicationFieldErrors.vergi_no ? 'basvuru-vergi-no-hata' : undefined
                             }
-                            onChange={(event) => {
-                              setApplicationVergiNo(event.target.value.replace(/\D/g, '').slice(0, 11))
-                              clearFieldError('vergi_no')
-                            }}
+                            onChange={(event) => updateVergiNo(event.target.value)}
                           />
+                          {taxStatus ? (
+                            <span
+                              className="field-feedback"
+                              data-tone={taxStatus.ok ? 'ok' : 'warn'}
+                              aria-live="polite"
+                            >
+                              {taxStatus.text}
+                            </span>
+                          ) : null}
                           {applicationFieldErrors.vergi_no ? (
                             <span className="field-error" id="basvuru-vergi-no-hata" role="alert">
                               {applicationFieldErrors.vergi_no}
@@ -866,6 +927,42 @@ function ProfileContent({
                         />
                       </div>
 
+                      {/* Zorunlu KVKK onayı: "Başvuruyu Gönder" düğmesinin hemen üstünde. */}
+                      <label className="check-row legal-check" htmlFor="basvuru-kvkk">
+                        <input
+                          id="basvuru-kvkk"
+                          type="checkbox"
+                          checked={applicationKvkk}
+                          disabled={applicationBusy}
+                          aria-invalid={applicationKvkkError ? true : undefined}
+                          aria-describedby={applicationKvkkError ? 'basvuru-kvkk-hata' : undefined}
+                          onChange={(event) => {
+                            setApplicationKvkk(event.target.checked)
+                            if (event.target.checked) setApplicationKvkkError(null)
+                          }}
+                        />
+                        <span>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={(event) => {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              setLegalDoc('kvkk')
+                            }}
+                          >
+                            KVKK Aydınlatma Metni
+                          </button>
+                          ’ni okudum ve bilgilerimin galeri doğrulama sürecinde
+                          işlenmesini onaylıyorum.
+                        </span>
+                      </label>
+                      {applicationKvkkError ? (
+                        <span className="field-error" id="basvuru-kvkk-hata" role="alert">
+                          {applicationKvkkError}
+                        </span>
+                      ) : null}
+
                       {applicationError ? (
                         <p className="form-error" role="alert">
                           {applicationError}
@@ -893,6 +990,8 @@ function ProfileContent({
           </section>
         )}
       </div>
+
+      {legalDoc ? <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} /> : null}
     </div>
   )
 }

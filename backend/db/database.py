@@ -111,6 +111,10 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("dealer_logo_url", "VARCHAR(500)"),
         # Faz 5.2: ilan detayında gösterilen opsiyonel galeri adresi.
         ("dealer_address", "VARCHAR(300)"),
+        # Kayıtta e-posta doğrulama (OTP). Göçle eklenen **mevcut** hesaplar
+        # doğrulanmış sayılır (varsayılan 1); yalnızca bundan sonra açılan
+        # e-posta/şifre hesapları kodla doğrulanır.
+        ("email_verified", "BOOLEAN NOT NULL DEFAULT 1"),
     ],
     # Faz 5.2: gerçekçi galeri başvurusu künyesi. Eski başvurularda NULL kalır.
     "dealer_applications": [

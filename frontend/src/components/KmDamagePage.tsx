@@ -1,20 +1,27 @@
-// Sayfa 3 — Kilometre, Ağır Hasar ve İl / Şehir
+// Sayfa 3 — Kilometre, Model Yılı, Ağır Hasar ve İl / Şehir
 //
-// Kilometre elle yazılmaz: 0–400.000 km arasında 5.000 km adımlarla ilerleyen
-// bir kaydırma çubuğu vardır ve seçilen değer üstte büyük gösterilir.
+// Kilometre elle yazılır: yalnızca rakam kabul edilir, binlik ayırıcı nokta
+// otomatik eklenir (145.000) ve 0–400.000 km ile sınırlıdır. Hazır değerler
+// tek tıkla seçilebilir. Model yılı da bu adımda düzeltilebilir (1990–2027);
+// yıl–km çapraz kontrolü aşırı yüksek kilometrede "Yıl için yüksek km"
+// yumuşak uyarısı verir (engellemez).
 // Ağır hasar kaydı iki sade seçim kutusudur; "Yok" varsayılan seçilidir.
 // İl / Şehir, modelin eğitildiği 15 ili (`lib/cities.ts`) sunan bir açılır
 // listedir; seçilen il tahmin ve SHAP açıklamasına `city` olarak gider.
 // Altta "Araç Değerini Hesapla" düğmesi raporu başlatır.
 
+import { useEffect, useState } from 'react'
+
 import type { FlowState } from '../lib/flow'
-import { KM_MAX, KM_MIN, KM_PRESETS, KM_STEP } from '../lib/flow'
+import { KM_MAX, KM_MIN, KM_PRESETS, YEAR_MAX, YEAR_MIN } from '../lib/flow'
 import { CITIES } from '../lib/cities'
 import { formatKm } from '../lib/format'
+import { formatKmInput, kmInputToNumber, yearKmFeedback } from '../lib/validators'
 
 interface KmDamagePageProps {
   flow: FlowState
   onKmChange: (km: number) => void
+  onYearChange: (year: number | null) => void
   onDamageChange: (hasDamage: boolean) => void
   onCityChange: (city: string) => void
   onBack: () => void
@@ -26,6 +33,7 @@ interface KmDamagePageProps {
 export function KmDamagePage({
   flow,
   onKmChange,
+  onYearChange,
   onDamageChange,
   onCityChange,
   onBack,
@@ -33,6 +41,60 @@ export function KmDamagePage({
   calculating,
   error,
 }: KmDamagePageProps) {
+  // --- Kilometre metin alanı -----------------------------------------------
+  // Görünen değer binlik noktalı metindir ("145.000"); akışa saf sayı gider.
+  // Akıştaki km dışarıdan değişirse (hazır değer düğmesi) metin ona uyar.
+  const [kmText, setKmText] = useState(() =>
+    flow.km > 0 ? formatKmInput(String(flow.km)) : '',
+  )
+  useEffect(() => {
+    // Akıştaki sayı, metnin gösterdiği sayıdan farklıysa (örn. başka bir
+    // sayfadan dönüldüğünde) metin akışa eşitlenir. Yazarken sayı ve metin
+    // aynı olduğundan burada müdahale edilmez.
+    if ((kmInputToNumber(kmText) ?? 0) !== flow.km) {
+      setKmText(flow.km > 0 ? formatKmInput(String(flow.km)) : '')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow.km])
+
+  // --- Model yılı metin alanı ----------------------------------------------
+  const [yearText, setYearText] = useState(() => (flow.yil !== null ? String(flow.yil) : ''))
+  useEffect(() => {
+    if (flow.yil !== null && String(flow.yil) !== yearText) setYearText(String(flow.yil))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow.yil])
+
+  const yearValue = yearText.length === 4 ? Number(yearText) : null
+  const yearError =
+    yearText.length > 0 && yearText.length !== 4
+      ? 'Yıl 4 haneli olmalı (1990–2027).'
+      : yearValue !== null && (yearValue < YEAR_MIN || yearValue > YEAR_MAX)
+        ? `Yıl ${YEAR_MIN}–${YEAR_MAX} aralığında olmalı.`
+        : null
+  const yearValid = yearValue !== null && !yearError
+  // Yıl–km çapraz kontrolü: yumuşak uyarı (engellemez).
+  const crossFeedback = yearKmFeedback(yearValid ? yearValue : null, flow.km)
+  const kmFeedback = flow.km > KM_MAX ? `${formatKm(KM_MAX)} üst sınırı aşılamaz.` : null
+
+  const onKmText = (raw: string) => {
+    const formatted = formatKmInput(raw)
+    setKmText(formatted)
+    onKmChange(kmInputToNumber(formatted) ?? 0)
+  }
+
+  const onYearText = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4)
+    setYearText(digits)
+    const parsed = digits.length === 4 ? Number(digits) : null
+    if (parsed !== null && parsed >= YEAR_MIN && parsed <= YEAR_MAX) {
+      onYearChange(parsed)
+    } else if (parsed === null && digits.length === 0) {
+      onYearChange(null)
+    }
+  }
+
+  const canCalculate = yearValid && !calculating
+
   return (
     <div className="shell form-page">
       <div className="page-head">
@@ -93,34 +155,63 @@ export function KmDamagePage({
           <span className="km-hint">
             Yıllık ortalama{' '}
             <strong className="num">
-              {flow.yil ? Math.round(flow.km / Math.max(2026 - flow.yil + 1, 1)).toLocaleString('tr-TR') : '—'} km
+              {yearValid ? Math.round(flow.km / Math.max(2026 - yearValue! + 1, 1)).toLocaleString('tr-TR') : '—'} km
             </strong>
             <br />
             Model yılına göre hesaplanır
           </span>
         </div>
 
-        <div className="slider-wrap">
-          <label htmlFor="km-slider" className="visually-hidden">
-            Kilometre (0 ile 400.000 km arası)
-          </label>
-          <input
-            id="km-slider"
-            className="slider"
-            type="range"
-            min={KM_MIN}
-            max={KM_MAX}
-            step={KM_STEP}
-            value={flow.km}
-            onChange={(event) => onKmChange(Number(event.target.value))}
-            aria-valuetext={formatKm(flow.km)}
-          />
-          <div className="slider-scale" aria-hidden="true">
-            <span>0</span>
-            <span>100.000</span>
-            <span>200.000</span>
-            <span>300.000</span>
-            <span>400.000</span>
+        <div className="slider-wrap km-entry-wrap">
+          <div className="km-entry-grid">
+            <div className="field">
+              <label htmlFor="km-input">Kilometre</label>
+              <input
+                id="km-input"
+                className="input num km-entry-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Örn. 145.000"
+                value={kmText}
+                onChange={(event) => onKmText(event.target.value)}
+                aria-invalid={Boolean(kmFeedback || crossFeedback) || undefined}
+                aria-describedby="km-input-geri-bildirim"
+              />
+              <span
+                className="field-feedback"
+                id="km-input-geri-bildirim"
+                data-tone={kmFeedback || crossFeedback ? 'warn' : undefined}
+                aria-live="polite"
+              >
+                {kmFeedback ?? crossFeedback?.text ?? `${formatKm(KM_MIN)} – ${formatKm(KM_MAX)} arası; binlik nokta otomatik eklenir.`}
+              </span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="km-yil">Model Yılı</label>
+              <input
+                id="km-yil"
+                className="input num"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Örn. 2021"
+                value={yearText}
+                maxLength={4}
+                onChange={(event) => onYearText(event.target.value)}
+                aria-invalid={Boolean(yearError) || undefined}
+                aria-describedby="km-yil-geri-bildirim"
+              />
+              <span
+                className="field-feedback"
+                id="km-yil-geri-bildirim"
+                data-tone={yearError ? 'warn' : yearValid ? 'ok' : undefined}
+                aria-live="polite"
+              >
+                {yearError ?? (yearValid ? `✓ ${yearValue}` : `${YEAR_MIN}–${YEAR_MAX} aralığı`)}
+              </span>
+            </div>
           </div>
 
           <div className="slider-ticks" role="group" aria-label="Hazır kilometre seçenekleri">
@@ -234,7 +325,7 @@ export function KmDamagePage({
           type="button"
           className="btn btn-primary"
           onClick={onCalculate}
-          disabled={calculating}
+          disabled={!canCalculate}
         >
           {calculating ? 'Hesaplanıyor…' : 'Araç Değerini Hesapla'}
         </button>

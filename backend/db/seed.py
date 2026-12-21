@@ -50,6 +50,8 @@ def _get_or_create_user(db: Session, spec: dict[str, Any]) -> User:
         email=spec["email"],
         full_name=spec["full_name"],
         password_hash=hash_password(spec["password"]),
+        # Geliştirme demo hesabı hazır kurulmuş bir hesaptır; kod istemez.
+        email_verified=True,
     )
     db.add(user)
     db.flush()  # id almak için; commit çağıran tarafta yapılır

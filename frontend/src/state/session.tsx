@@ -15,6 +15,8 @@ import type {
   LoginBody,
   ProfileUpdateBody,
   RegisterBody,
+  RegisterResponse,
+  ResendVerificationResponse,
   TokenResponse,
   User,
 } from '../api/types'
@@ -47,7 +49,15 @@ export interface SessionValue {
   /** İlk açılışta belirteçle kullanıcı doğrulanana kadar true. */
   loading: boolean
   login: (body: LoginBody) => Promise<User>
-  register: (body: RegisterBody) => Promise<User>
+  /**
+   * Kayıt: hesap açılır ve doğrulama kodu gönderilir; **oturum açılmaz**.
+   * Kullanıcı `verifyEmail` ile kodu girene kadar ziyaretçi kalır.
+   */
+  register: (body: RegisterBody) => Promise<RegisterResponse>
+  /** 6 haneli kodu onaylar; başarılıysa oturum açılır. */
+  verifyEmail: (email: string, code: string) => Promise<User>
+  /** Yeni doğrulama kodu ister (60 sn sunucu sınırı). */
+  resendVerification: (email: string) => Promise<ResendVerificationResponse>
   /** Google Identity Services'ten alınan `id_token` ile giriş/üye ol. */
   loginWithGoogle: (idToken: string) => Promise<User>
   /** Ad soyad, telefon ve telefon iletişim izni güncellemesi. */
@@ -105,9 +115,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [applyToken],
   )
 
-  const register = useCallback(
-    async (body: RegisterBody) => applyToken(await authApi.register(body)),
+  const register = useCallback(async (body: RegisterBody) => authApi.register(body), [])
+
+  const verifyEmail = useCallback(
+    async (email: string, code: string) =>
+      applyToken(await authApi.verifyEmail({ email, code })),
     [applyToken],
+  )
+
+  const resendVerification = useCallback(
+    async (email: string) => authApi.resendVerification(email),
+    [],
   )
 
   const loginWithGoogle = useCallback(
@@ -144,12 +162,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       loading,
       login,
       register,
+      verifyEmail,
+      resendVerification,
       loginWithGoogle,
       updateProfile,
       refreshUser,
       logout,
     }),
-    [user, loading, login, register, loginWithGoogle, updateProfile, refreshUser, logout],
+    [
+      user,
+      loading,
+      login,
+      register,
+      verifyEmail,
+      resendVerification,
+      loginWithGoogle,
+      updateProfile,
+      refreshUser,
+      logout,
+    ],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

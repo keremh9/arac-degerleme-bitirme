@@ -285,16 +285,21 @@ export function ShapCard({
     1,
   )
 
+  // Sade etki satırı: etiket solda, işaretli tutar (+) yeşil / (−) kırmızı
+  // sağda, altında ince tek yönlü çubuk. Çubuk uzunluğu mutlak TL katkısına
+  // göre 0–100% ölçeklenir; iki grup ortak ölçeği paylaşır.
   const renderFactor = (factor: (typeof positiveFactors)[number]) => {
     const positive = factor.contribution >= 0
-    // Tek yönlü çubuk: uzunluk mutlak TL katkısına göre 0–100%
-    const width = (Math.abs(factor.contribution) / maxAbs) * 100
+    const width = Math.max((Math.abs(factor.contribution) / maxAbs) * 100, 2)
     return (
       <div className="factor" key={factor.feature}>
         <div className="factor-head">
           <span className="factor-label">{factor.label}</span>
           <span className="factor-amount" data-sign={positive ? 'positive' : 'negative'}>
-            {formatSignedPrice(factor.contribution)}
+            <span className="factor-sign" aria-hidden="true">
+              {positive ? '+' : '−'}
+            </span>
+            {formatSignedPrice(Math.abs(factor.contribution)).replace(/^[+−]/, '')}
           </span>
         </div>
         <div className="factor-bar" aria-hidden="true">
@@ -314,9 +319,8 @@ export function ShapCard({
           <h2 className="card-title" id="shap-baslik">
             Fiyatı Neler Etkiledi?
           </h2>
-          <p className="card-note">Bu aracın fiyatını yukarı ve aşağı çeken başlıca etkenler</p>
+          <p className="card-note">Fiyatı yukarı (+) ve aşağı (−) çeken başlıca etkenler</p>
         </div>
-        <span className="tag">Shapley</span>
       </div>
 
       <div className="card-body">
