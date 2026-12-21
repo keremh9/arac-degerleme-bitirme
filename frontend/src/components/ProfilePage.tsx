@@ -4,19 +4,22 @@
 // menüsündeki "Bilgilerimi Düzenle" ve telefon uyarısındaki "Numara Ekle"
 // buraya yönlendirir.
 //
-// Sayfa üç karttan oluşur:
+// Sayfa iki ortak karttan oluşur; bireysel üyeye bir kart daha eklenir:
 //
-//   1. Hesap kartı      — rol rozeti ve ilan hakkı (her rolde görünür)
-//   2. Profil Bilgileri — Ad Soyad (maskeli görünüm notu), Telefon, telefon
-//                         iletişim izni ve Kaydet (her rolde görünür)
-//   3. Galeri kartı     — role göre değişir:
-//        dealer / admin → Galeri Adı, Galeri Adresi, Galeri Logosu alanları
-//                         doğrudan açık; Kaydet ile birlikte kaydedilir.
-//        user (bireysel) → sade bilgi kartı + tek "Onaylı Galeriye Başvur"
-//                         butonu. Form ilk açılışta **kapalıdır**; butona
-//                         basınca açılır. Reddedilmiş başvuruda uyarı ve
-//                         "Yeniden Başvur" görünür. Bekleyen başvuruda
-//                         "Başvurunuz yönetici incelemesinde." yazar.
+//   1. Hesap kartı        — rol rozeti ve ilan hakkı (her rolde görünür)
+//   2. Profil Bilgileri   — Ad Soyad (maskeli görünüm notu), Telefon, telefon
+//                           iletişim izni ve Kaydet (her rolde görünür)
+//   3. "Onaylı Galeri"    — yalnızca `user` (bireysel) rolünde: sade bilgi
+//                           + tek "Onaylı Galeriye Başvur" butonu. Form ilk
+//                           açılışta **kapalıdır**; butona basınca açılır.
+//                           Reddedilmiş başvuruda uyarı ve "Yeniden Başvur"
+//                           görünür. Bekleyen başvuruda "Başvurunuz yönetici
+//                           incelemesinde." yazar.
+//
+// Eski "Galeri Bilgileri" kutucuğu (Galeri Adı / Galeri Adresi / Galeri
+// Logosu) kaldırıldı: galeri bilgileri artık ayrı galeri yönetim sayfasından
+// düzenlenir. Onaylı galeri (`dealer`) ve yönetici (`admin`) hesaplarında
+// yalnızca 1 ve 2 numaralı kartlar çizilir.
 //
 // Başvuru formundaki logo (önizleme + kaldırma) backend'e hemen yüklenir
 // (`POST /users/me/dealer-application/logo`) ve yönetim panelindeki başvuru
@@ -135,14 +138,6 @@ function ProfileContent({
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // --- Galeri bilgileri (dealer / admin) -----------------------------------
-  const canHaveGallery = user.role === 'dealer' || user.role === 'admin'
-  const [dealerName, setDealerName] = useState(user.dealer_name ?? '')
-  const [dealerAddress, setDealerAddress] = useState(user.dealer_address ?? '')
-  const [galleryError, setGalleryError] = useState<string | null>(null)
-  const [gallerySaved, setGallerySaved] = useState(false)
-  const [gallerySaving, setGallerySaving] = useState(false)
-
   // --- Başvuru formu (bireysel üye) ----------------------------------------
   const [formOpen, setFormOpen] = useState(false)
   const [applicationName, setApplicationName] = useState(user.dealer_name ?? '')
@@ -241,36 +236,9 @@ function ProfileContent({
     }
   }
 
-  // Galeri bilgileri (ad + adres) profil kaydından ayrı gönderilir; sunucu
-  // bu alanları yalnızca galeri/yönetici rolünde kabul eder.
-  const submitGallery = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (gallerySaving) return
-
-    setGallerySaving(true)
-    setGalleryError(null)
-    setGallerySaved(false)
-    try {
-      await updateProfile({
-        dealer_name: dealerName.trim() || null,
-        dealer_address: dealerAddress.trim() || null,
-      })
-      setGallerySaved(true)
-      onChange?.()
-    } catch (caught) {
-      setGalleryError(
-        caught instanceof ApiError || caught instanceof Error
-          ? caught.message
-          : 'Galeri bilgileri kaydedilemedi. Lütfen yeniden deneyin.',
-      )
-    } finally {
-      setGallerySaving(false)
-    }
-  }
-
   // --- Logo yükleme --------------------------------------------------------
-  // Hem başvuru formu hem galeri kartı aynı işleyiciyi kullanır: bireysel
-  // üye başvuru uç noktasını, galeri/yönetici doğrudan galeri uç noktasını.
+  // Yalnızca bireysel üyenin başvuru formu kullanır: logo başvuru uç
+  // noktasına yüklenir ve yönetim panelindeki başvuru kartında görünür.
   // Boyut denetimi `file.size` yerine önizleme (blob URL) üretilebilen ve
   // sunucunun kabul ettiği türlerle yapılır: tarayıcıların `file.type`
   // değeri platforma göre boş gelebilir; gerçek doğrulama sunucudadır.
@@ -285,9 +253,7 @@ function ProfileContent({
     setPreview(URL.createObjectURL(file))
     setLogoBusy(true)
     try {
-      const updated = canHaveGallery
-        ? await dealerApi.uploadLogo(file)
-        : await dealerApi.uploadApplicationLogo(file)
+      const updated = await dealerApi.uploadApplicationLogo(file)
       setLogoUrl(updated.dealer_logo_url ?? null)
       setPreview(null)
       await refreshUser()
@@ -419,7 +385,7 @@ function ProfileContent({
   }
 
   const roleInfo = ROLE_INFO[user.role]
-  const logoInitial = (dealerName || applicationName || fullName || 'G')
+  const logoInitial = (applicationName || fullName || 'G')
     .trim()
     .slice(0, 1)
     .toUpperCase()
@@ -573,125 +539,10 @@ function ProfileContent({
           </form>
         </section>
 
-        {/* --- 3. Galeri kartı --------------------------------------------- */}
-        {canHaveGallery ? (
-          <section className="card profile-card profile-card-wide" aria-labelledby="galeri-bilgi-baslik">
-            <div className="profile-card-head">
-              <h2 className="profile-card-title" id="galeri-bilgi-baslik">
-                Galeri Bilgileri
-              </h2>
-              <span className="profile-card-hint">
-                İlanlarınızda ve vitrin kartlarında görünür
-              </span>
-            </div>
-            <form className="profile-card-body auth-form profile-form" onSubmit={submitGallery} noValidate>
-              <div className="profile-grid-2">
-                <div className="field">
-                  <label htmlFor="profil-galeri-ad">Galeri Adı</label>
-                  <input
-                    id="profil-galeri-ad"
-                    className="input"
-                    type="text"
-                    placeholder="Örn. Hakan Otomotiv"
-                    value={dealerName}
-                    maxLength={200}
-                    disabled={gallerySaving}
-                    onChange={(event) => setDealerName(event.target.value)}
-                  />
-                  <span className="field-help">
-                    İlanlarınızda ve vitrin kartlarında görünen ticari ünvan.
-                  </span>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="profil-galeri-adres">Galeri Adresi</label>
-                  <input
-                    id="profil-galeri-adres"
-                    className="input"
-                    type="text"
-                    placeholder="Örn. Atatürk Cad. No: 42, Şişli / İstanbul"
-                    value={dealerAddress}
-                    maxLength={300}
-                    disabled={gallerySaving}
-                    onChange={(event) => setDealerAddress(event.target.value)}
-                  />
-                  <span className="field-help">
-                    Opsiyonel. İlan detayındaki satıcı kartında galeri adınızın
-                    altında görünür; boş bırakırsanız adres satırı çizilmez.
-                  </span>
-                </div>
-              </div>
-
-              <div className="field">
-                <span className="field-label">Galeri Logosu</span>
-                <div className="logo-uploader">
-                  <LogoPreview url={localPreview ?? logoUrl} initial={logoInitial} />
-                  <div className="logo-uploader-body">
-                    <div className="logo-uploader-actions">
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={logoBusy}
-                        onClick={() => logoInputRef.current?.click()}
-                      >
-                        {logoBusy ? 'Yükleniyor…' : logoUrl ? 'Logoyu Değiştir' : 'Logo Yükle'}
-                      </button>
-                      {logoUrl ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-quiet"
-                          disabled={logoBusy}
-                          onClick={() => void removeLogo()}
-                        >
-                          Kaldır
-                        </button>
-                      ) : null}
-                    </div>
-                    <span className="field-help">PNG, JPG veya WebP · en fazla 2 MB.</span>
-                    <input
-                      ref={logoInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="visually-hidden"
-                      aria-label="Galeri logosu seç"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        if (file) void uploadLogo(file)
-                        event.target.value = ''
-                      }}
-                    />
-                  </div>
-                </div>
-                {logoError ? (
-                  <p className="form-error" role="alert">
-                    {logoError}
-                  </p>
-                ) : null}
-              </div>
-
-              {gallerySaved ? (
-                <div className="notice notice-ok" role="status">
-                  <span className="notice-icon" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span>Galeri bilgileriniz kaydedildi.</span>
-                </div>
-              ) : null}
-
-              {galleryError ? (
-                <p className="form-error" role="alert">
-                  {galleryError}
-                </p>
-              ) : null}
-
-              <div className="profile-actions">
-                <button type="submit" className="btn btn-primary" disabled={gallerySaving}>
-                  {gallerySaving ? 'Kaydediliyor…' : 'Kaydet'}
-                </button>
-              </div>
-            </form>
-          </section>
-        ) : (
+        {/* --- 3. Onaylı Galeri kartı (yalnızca bireysel üye) --------------- */}
+        {/* Galeri Bilgileri kutucuğu kaldırıldı: dealer/admin hesabında bu
+            kart çizilmez; galeri bilgileri ayrı galeri yönetim sayfasındadır. */}
+        {user.role === 'user' ? (
           <section className="card profile-card profile-card-wide" aria-labelledby="galeri-gecis-baslik">
             <div className="profile-card-head">
               <h2 className="profile-card-title" id="galeri-gecis-baslik">
@@ -1040,7 +891,7 @@ function ProfileContent({
               )}
             </div>
           </section>
-        )}
+        ) : null}
       </div>
 
       {legalDoc ? <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} /> : null}

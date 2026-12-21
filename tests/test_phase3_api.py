@@ -205,6 +205,31 @@ def test_register_requires_email_verification(client):
     assert ok.status_code == 200
 
 
+def test_unverified_login_with_turkish_email_returns_403_not_500(client):
+    """Türkçe karakterli e-postada doğrulanmamış giriş 403 dönmeli (500 değil).
+
+    HTTP başlıkları yalnızca latin-1 kodlanabilir; e-posta adresi yanıt
+    başlığına yazılırsa ``ğ``/``ş``/``ı`` gibi karakterler Starlette'te
+    ``UnicodeEncodeError`` (HTTP 500) fırlatıyordu.
+    """
+    email = "sağlık@sağlık.gov.tr"
+    password = "guclu-parola-123"
+    registered = helpers.register_raw(client, email, password, full_name="Sağlık")
+    assert registered.status_code == 201, registered.text
+
+    blocked = client.post("/auth/login", json={"email": email, "password": password})
+    assert blocked.status_code == 403, blocked.text
+    assert blocked.headers.get("x-auth-status") == "email_not_verified"
+    # Başlık artık e-posta taşımıyor: istemci adresi formdan bilir.
+    assert blocked.headers.get("x-auth-email") is None
+
+    # Kod hâlâ gönderilmiş ve doğrulama akışı çalışıyor olmalı.
+    code = helpers.latest_code(email)
+    verified = client.post("/auth/verify-email", json={"email": email, "code": code})
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["user"]["email"] == email
+
+
 def test_register_duplicate_email_conflict(client, member):
     response = client.post(
         "/auth/register",

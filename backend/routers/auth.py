@@ -10,7 +10,9 @@ Kayıt akışı (e-posta doğrulama):
     3. ``POST /auth/resend-verification`` yeni kod gönderir (60 sn sınırı).
     4. Doğrulanmamış hesapla ``POST /auth/login`` denenirse 403 döner ve
        yanıt başlığında ``X-Auth-Status: email_not_verified`` taşınır; arayüz
-       kullanıcıyı aynı kod ekranına alır.
+       kullanıcıyı aynı kod ekranına alır (adres başlıkta taşınmaz: HTTP
+       başlıkları latin-1 olduğundan Türkçe karakterli e-postalar 500 verirdi;
+       arayüz adresi giriş formundan zaten biliyor).
 
 Google ile giriş yapan kullanıcılar Google adresini zaten doğruladığı için
 ``email_verified = True`` olur ve onlara kod sorulmaz.
@@ -60,8 +62,14 @@ def _not_verified_error(email: str, db=None, user=None) -> HTTPException:
 
     ``X-Resend-After`` başlığı, yeni kod istenmeden önce beklenmesi gereken
     kalan saniyedir (60 sn sınırı); arayüz geri sayımı bununla başlatır.
+
+    E-posta adresi başlıkta taşınmaz: arayüz adresi zaten giriş formundan
+    bilir ve HTTP başlıkları yalnızca latin-1 kodlanabildiğinden Türkçe
+    karakterli adresler (örn. ``sağlık@sağlık.gov.tr``) başlığa yazılırsa
+    yanıt 500 hatası verir. Bu nedenle ``email`` parametresi yalnızca imza
+    uyumluluğu için korunur.
     """
-    headers = {NOT_VERIFIED_HEADER: NOT_VERIFIED_VALUE, "X-Auth-Email": email}
+    headers = {NOT_VERIFIED_HEADER: NOT_VERIFIED_VALUE}
     if db is not None and user is not None:
         wait = email_verification.resend_wait_seconds(db, user)
         if wait > 0:
