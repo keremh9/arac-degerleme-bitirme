@@ -1,3 +1,9 @@
+## Lisans
+
+Bu proje **MIT Lisansı** ile lisanslanmıştır. Telif hakkı **© 2026 Mehmet Kerem Hakan**'a aittir.
+
+Kodları ticari veya bireysel projelerinizde özgürce kullanabilir, değiştirebilir ve paylaşabilirsiniz; yalnızca orijinal telif hakkı bildirimini ve lisans metnini korumanız yeterlidir. Yazılım "olduğu gibi" sunulmakta olup herhangi bir garanti içermez. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakabilirsiniz.
+
 # Araç Değer
 
 **Makine Öğrenmesi Tabanlı Dinamik 2. El Araç Değerleme ve Piyasa Analiz Platformu**
